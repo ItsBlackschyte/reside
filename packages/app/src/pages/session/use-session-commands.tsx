@@ -72,6 +72,26 @@ export const useSessionCommands = (input: {
       onSelect: () => input.dialog.show(() => <DialogSelectFile onOpenFile={input.showAllFiles} />),
     },
     {
+      id: "file.save",
+      title: input.language.t("command.file.save"),
+      category: input.language.t("command.category.file"),
+      keybind: "mod+s",
+      disabled: (() => {
+        const active = input.tabs().active()
+        if (!active) return true
+        const path = input.file.pathFromTab(active)
+        if (!path) return true
+        return !input.file.dirty(path)
+      })(),
+      onSelect: () => {
+        const active = input.tabs().active()
+        if (!active) return
+        const path = input.file.pathFromTab(active)
+        if (!path) return
+        void input.file.save(path)
+      },
+    },
+    {
       id: "tab.close",
       title: input.language.t("command.tab.close"),
       category: input.language.t("command.category.file"),

@@ -11,6 +11,8 @@ import { useLanguage } from "@/context/language"
 import { useCommand } from "@/context/command"
 
 export function FileVisual(props: { path: string; active?: boolean }): JSX.Element {
+  const file = useFile()
+  const dirty = createMemo(() => file.dirty(props.path))
   return (
     <div class="flex items-center gap-x-1.5 min-w-0">
       <FileIcon
@@ -21,6 +23,9 @@ export function FileVisual(props: { path: string; active?: boolean }): JSX.Eleme
         }}
       />
       <span class="text-14-medium truncate">{getFilename(props.path)}</span>
+      <Show when={dirty()}>
+        <span class="ml-1 shrink-0 size-1.5 rounded-full" style="background-color: var(--icon-warning-active)" />
+      </Show>
     </div>
   )
 }

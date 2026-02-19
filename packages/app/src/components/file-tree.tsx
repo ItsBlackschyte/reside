@@ -1,11 +1,16 @@
 import { useFile } from "@/context/file"
 import { Collapsible } from "@opencode-ai/ui/collapsible"
+import { ContextMenu } from "@opencode-ai/ui/context-menu"
+import { Dialog } from "@opencode-ai/ui/dialog"
 import { FileIcon } from "@opencode-ai/ui/file-icon"
 import { Icon } from "@opencode-ai/ui/icon"
+import { Button } from "@opencode-ai/ui/button"
+import { TextField } from "@opencode-ai/ui/text-field"
 import { Tooltip } from "@opencode-ai/ui/tooltip"
 import {
   createEffect,
   createMemo,
+  createSignal,
   For,
   Match,
   on,
@@ -18,6 +23,8 @@ import {
 } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import type { FileNode } from "@opencode-ai/sdk/v2"
+import { useDialog } from "@opencode-ai/ui/context/dialog"
+import { useLanguage } from "@/context/language"
 
 function pathToFileUrl(filepath: string): string {
   const encodedPath = filepath
@@ -81,6 +88,8 @@ export default function FileTree(props: {
   _kinds?: ReadonlyMap<string, Kind>
 }) {
   const file = useFile()
+  const dialog = useDialog()
+  const language = useLanguage()
   const level = props.level ?? 0
   const draggable = () => props.draggable ?? true
   const tooltip = () => props.tooltip ?? true
@@ -173,6 +182,84 @@ export default function FileTree(props: {
     if (!shouldListExpanded({ level, dir })) return
     void file.tree.list(props.path)
   })
+
+  const trimName = (value: string) => value.trim().replace(/^\/+/, "")
+
+  const joinPath = (dir: string, name: string) => {
+    if (!dir) return name
+    return `${dir}/${name}`
+  }
+
+  const showInput = (input: {
+    title: string
+    placeholder?: string
+    value?: string
+    confirm: string
+    onSubmit: (value: string) => void | Promise<void>
+  }) => {
+    dialog.show(() => {
+      const [value, setValue] = createSignal(input.value ?? "")
+      const submit = async (event?: Event) => {
+        if (event) event.preventDefault()
+        const next = trimName(value())
+        if (!next) return
+        await input.onSubmit(next)
+        dialog.close()
+      }
+
+      return (
+        <Dialog title={input.title} class="w-full max-w-[420px] mx-auto">
+          <form onSubmit={submit} class="flex flex-col gap-4 p-6 pt-0">
+            <TextField
+              autofocus
+              type="text"
+              label={input.title}
+              hideLabel
+              placeholder={input.placeholder}
+              value={value()}
+              onChange={(next) => setValue(next)}
+            />
+            <div class="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={dialog.close}>
+                {language.t("common.cancel")}
+              </Button>
+              <Button type="submit" variant="primary">
+                {input.confirm}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      )
+    })
+  }
+
+  const showDelete = (input: { name: string; onConfirm: () => void | Promise<void> }) => {
+    dialog.show(() => {
+      const submit = async (event?: Event) => {
+        if (event) event.preventDefault()
+        await input.onConfirm()
+        dialog.close()
+      }
+
+      return (
+        <Dialog title={language.t("fileTree.dialog.delete.title")} class="w-full max-w-[420px] mx-auto">
+          <form onSubmit={submit} class="flex flex-col gap-4 p-6 pt-0">
+            <div class="text-13-regular text-text-weak">
+              {language.t("fileTree.dialog.delete.description", { name: input.name })}
+            </div>
+            <div class="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={dialog.close}>
+                {language.t("common.cancel")}
+              </Button>
+              <Button type="submit" variant="primary">
+                {language.t("fileTree.dialog.delete.confirm")}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      )
+    })
+  }
 
   const nodes = createMemo(() => {
     const nodes = file.tree.children(props.path)
@@ -348,6 +435,64 @@ export default function FileTree(props: {
         {(node) => {
           const expanded = () => file.tree.state(node.path)?.expanded ?? false
           const deep = () => deeps().get(node.path) ?? -1
+          const base = () => (node.type === "directory" ? node.path : parent(node.path))
+          const openCreateFile = () => {
+            showInput({
+              title: language.t("fileTree.dialog.newFile.title"),
+              placeholder: language.t("fileTree.dialog.newFile.placeholder"),
+              confirm: language.t("fileTree.dialog.newFile.confirm"),
+              onSubmit: (name) => file.createFile(joinPath(base(), name)),
+            })
+          }
+          const openCreateFolder = () => {
+            showInput({
+              title: language.t("fileTree.dialog.newFolder.title"),
+              placeholder: language.t("fileTree.dialog.newFolder.placeholder"),
+              confirm: language.t("fileTree.dialog.newFolder.confirm"),
+              onSubmit: (name) => file.createDir(joinPath(base(), name)),
+            })
+          }
+          const openRename = () => {
+            showInput({
+              title: language.t("fileTree.dialog.rename.title"),
+              placeholder: node.name,
+              value: node.name,
+              confirm: language.t("fileTree.dialog.rename.confirm"),
+              onSubmit: (name) => file.renamePath(node.path, joinPath(parent(node.path), name)),
+            })
+          }
+          const openDelete = () => {
+            showDelete({
+              name: node.name,
+              onConfirm: () => file.removePath(node.path, node.type === "directory"),
+            })
+          }
+          const Menu = (p: ParentProps) => (
+            <ContextMenu>
+              <ContextMenu.Trigger class="w-full">{p.children}</ContextMenu.Trigger>
+              <ContextMenu.Portal>
+                <ContextMenu.Content>
+                  <ContextMenu.Item onSelect={openCreateFile}>
+                    <Icon name="plus" class="w-4 h-4 mr-2" />
+                    <ContextMenu.ItemLabel>{language.t("fileTree.menu.newFile")}</ContextMenu.ItemLabel>
+                  </ContextMenu.Item>
+                  <ContextMenu.Item onSelect={openCreateFolder}>
+                    <Icon name="folder-add-left" class="w-4 h-4 mr-2" />
+                    <ContextMenu.ItemLabel>{language.t("fileTree.menu.newFolder")}</ContextMenu.ItemLabel>
+                  </ContextMenu.Item>
+                  <ContextMenu.Separator />
+                  <ContextMenu.Item onSelect={openRename}>
+                    <Icon name="edit" class="w-4 h-4 mr-2" />
+                    <ContextMenu.ItemLabel>{language.t("common.rename")}</ContextMenu.ItemLabel>
+                  </ContextMenu.Item>
+                  <ContextMenu.Item onSelect={openDelete}>
+                    <Icon name="trash" class="w-4 h-4 mr-2" />
+                    <ContextMenu.ItemLabel>{language.t("common.delete")}</ContextMenu.ItemLabel>
+                  </ContextMenu.Item>
+                </ContextMenu.Content>
+              </ContextMenu.Portal>
+            </ContextMenu>
+          )
           const Wrapper = (p: ParentProps) => {
             if (!tooltip()) return p.children
 
@@ -415,15 +560,17 @@ export default function FileTree(props: {
                   open={expanded()}
                   onOpenChange={(open) => (open ? file.tree.expand(node.path) : file.tree.collapse(node.path))}
                 >
-                  <Collapsible.Trigger>
-                    <Wrapper>
-                      <Node node={node}>
-                        <div class="size-4 flex items-center justify-center text-icon-weak">
-                          <Icon name={expanded() ? "chevron-down" : "chevron-right"} size="small" />
-                        </div>
-                      </Node>
-                    </Wrapper>
-                  </Collapsible.Trigger>
+                  <Menu>
+                    <Collapsible.Trigger class="w-full">
+                      <Wrapper>
+                        <Node node={node}>
+                          <div class="size-4 flex items-center justify-center text-icon-weak">
+                            <Icon name={expanded() ? "chevron-down" : "chevron-right"} size="small" />
+                          </div>
+                        </Node>
+                      </Wrapper>
+                    </Collapsible.Trigger>
+                  </Menu>
                   <Collapsible.Content class="relative pt-0.5">
                     <div
                       classList={{
@@ -452,12 +599,14 @@ export default function FileTree(props: {
                 </Collapsible>
               </Match>
               <Match when={node.type === "file"}>
-                <Wrapper>
-                  <Node node={node} as="button" type="button" onClick={() => props.onFileClick?.(node)}>
-                    <div class="w-4 shrink-0" />
-                    <FileIcon node={node} class="text-icon-weak size-4" />
-                  </Node>
-                </Wrapper>
+                <Menu>
+                  <Wrapper>
+                    <Node node={node} as="button" type="button" onClick={() => props.onFileClick?.(node)}>
+                      <div class="w-4 shrink-0" />
+                      <FileIcon node={node} class="text-icon-weak size-4" />
+                    </Node>
+                  </Wrapper>
+                </Menu>
               </Match>
             </Switch>
           )

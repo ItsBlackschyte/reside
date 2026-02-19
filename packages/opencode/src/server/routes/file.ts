@@ -172,6 +172,102 @@ export const FileRoutes = lazy(() =>
         return c.json(content)
       },
     )
+    .put(
+      "/file/content",
+      describeRoute({
+        summary: "Write file",
+        description: "Write content to a specified file.",
+        operationId: "file.write",
+        responses: {
+          200: {
+            description: "File written",
+            content: {
+              "application/json": {
+                schema: resolver(z.boolean()),
+              },
+            },
+          },
+        },
+      }),
+      validator("json", File.WriteInput),
+      async (c) => {
+        const input = c.req.valid("json")
+        await File.write(input)
+        return c.json(true)
+      },
+    )
+    .post(
+      "/file/directory",
+      describeRoute({
+        summary: "Create directory",
+        description: "Create a directory at a specified path.",
+        operationId: "file.mkdir",
+        responses: {
+          200: {
+            description: "Directory created",
+            content: {
+              "application/json": {
+                schema: resolver(z.boolean()),
+              },
+            },
+          },
+        },
+      }),
+      validator("json", File.MkdirInput),
+      async (c) => {
+        const input = c.req.valid("json")
+        await File.mkdir(input)
+        return c.json(true)
+      },
+    )
+    .post(
+      "/file/rename",
+      describeRoute({
+        summary: "Rename or move file",
+        description: "Rename or move a file or directory.",
+        operationId: "file.rename",
+        responses: {
+          200: {
+            description: "Path renamed",
+            content: {
+              "application/json": {
+                schema: resolver(z.boolean()),
+              },
+            },
+          },
+        },
+      }),
+      validator("json", File.RenameInput),
+      async (c) => {
+        const input = c.req.valid("json")
+        await File.rename(input)
+        return c.json(true)
+      },
+    )
+    .post(
+      "/file/delete",
+      describeRoute({
+        summary: "Delete file",
+        description: "Delete a file or directory.",
+        operationId: "file.delete",
+        responses: {
+          200: {
+            description: "Path deleted",
+            content: {
+              "application/json": {
+                schema: resolver(z.boolean()),
+              },
+            },
+          },
+        },
+      }),
+      validator("json", File.DeleteInput),
+      async (c) => {
+        const input = c.req.valid("json")
+        await File.remove(input)
+        return c.json(true)
+      },
+    )
     .get(
       "/file/status",
       describeRoute({

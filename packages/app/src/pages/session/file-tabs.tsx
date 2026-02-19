@@ -11,6 +11,7 @@ import { useLayout } from "@/context/layout"
 import { useFile, type SelectedLineRange } from "@/context/file"
 import { useComments } from "@/context/comments"
 import { useLanguage } from "@/context/language"
+import { Editor } from "@/components/editor"
 
 export function FileTabContent(props: {
   tab: string
@@ -52,6 +53,20 @@ export function FileTabContent(props: {
     return c?.mimeType === "image/svg+xml"
   })
   const isBinary = createMemo(() => state()?.content?.type === "binary")
+  const text = createMemo(() => {
+    const current = state()
+    if (!current) return ""
+    if (current.draft !== undefined) return current.draft
+    return current.content?.content ?? ""
+  })
+  const editable = createMemo(() => {
+    const current = state()?.content
+    if (!current) return false
+    if (current.type !== "text") return false
+    if (isImage()) return false
+    if (isSvg()) return false
+    return true
+  })
   const svgContent = createMemo(() => {
     if (!isSvg()) return
     const c = state()?.content
@@ -97,6 +112,25 @@ export function FileTabContent(props: {
     if (props.file.ready()) return props.file.selectedLines(p) ?? null
     return props.handoffFiles()?.[p] ?? null
   })
+  const scrollState = createMemo(() => props.view().scroll(props.tab))
+  const updateText = (value: string) => {
+    const p = path()
+    if (!p) return
+    props.file.update(p, value)
+  }
+  const saveText = () => {
+    const p = path()
+    if (!p) return
+    void props.file.save(p)
+  }
+  const selectLines = (range: SelectedLineRange | null) => {
+    const p = path()
+    if (!p) return
+    props.file.setSelectedLines(p, range)
+  }
+  const handleEditorScroll = (top: number, left: number) => {
+    queueScrollUpdate({ x: left, y: top })
+  }
 
   let wrap: HTMLDivElement | undefined
 
@@ -171,6 +205,11 @@ export function FileTabContent(props: {
   }
 
   const updateComments = () => {
+    if (editable()) {
+      setPositions({})
+      setDraftTop(undefined)
+      return
+    }
     const el = wrap
     const root = getRoot()
     if (!el || !root) {
@@ -209,11 +248,13 @@ export function FileTabContent(props: {
 
   createEffect(() => {
     fileComments()
+    if (editable()) return
     scheduleComments()
   })
 
   createEffect(() => {
     const range = commenting()
+    if (editable()) return
     scheduleComments()
     if (!range) return
     setDraft("")
@@ -473,9 +514,27 @@ export function FileTabContent(props: {
         scroll = el
         restoreScroll()
       }}
-      onScroll={handleScroll}
+      onScroll={(event) => {
+        if (editable()) return
+        handleScroll(event)
+      }}
     >
       <Switch>
+        <Match when={state()?.loaded && editable()}>
+          <div class="h-full min-h-0">
+            <Editor
+              path={path() ?? ""}
+              value={text()}
+              onChange={updateText}
+              onSave={saveText}
+              onSelection={selectLines}
+              onScroll={handleEditorScroll}
+              scrollTop={scrollState()?.y}
+              scrollLeft={scrollState()?.x}
+              class="h-full"
+            />
+          </div>
+        </Match>
         <Match when={state()?.loaded && isImage()}>
           <div class="px-6 py-4 pb-40">
             <img

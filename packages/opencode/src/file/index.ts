@@ -1,3 +1,4 @@
+import { Bus } from "@/bus"
 import { BusEvent } from "@/bus/bus-event"
 import z from "zod"
 import { $ } from "bun"
@@ -10,8 +11,10 @@ import { Log } from "../util/log"
 import { Filesystem } from "../util/filesystem"
 import { Instance } from "../project/instance"
 import { Ripgrep } from "./ripgrep"
+import { FileWatcher } from "./watcher"
 import fuzzysort from "fuzzysort"
 import { Global } from "../global"
+import { LSP } from "../lsp"
 
 export namespace File {
   const log = Log.create({ service: "file" })
@@ -72,6 +75,34 @@ export namespace File {
       ref: "FileContent",
     })
   export type Content = z.infer<typeof Content>
+
+  export const WriteInput = z.object({
+    path: z.string(),
+    content: z.string(),
+    encoding: z.literal("base64").optional(),
+  })
+
+  export type WriteInput = z.infer<typeof WriteInput>
+
+  export const MkdirInput = z.object({
+    path: z.string().min(1),
+  })
+
+  export type MkdirInput = z.infer<typeof MkdirInput>
+
+  export const RenameInput = z.object({
+    from: z.string().min(1),
+    to: z.string().min(1),
+  })
+
+  export type RenameInput = z.infer<typeof RenameInput>
+
+  export const DeleteInput = z.object({
+    path: z.string().min(1),
+    recursive: z.boolean().optional(),
+  })
+
+  export type DeleteInput = z.infer<typeof DeleteInput>
 
   const binaryExtensions = new Set([
     "exe",
@@ -489,6 +520,111 @@ export namespace File {
       }
     }
     return { type: "text", content }
+  }
+
+  export async function write(input: WriteInput) {
+    using _ = log.time("write", { file: input.path })
+    const full = path.join(Instance.directory, input.path)
+
+    // TODO: Filesystem.contains is lexical only - symlinks inside the project can escape.
+    // TODO: On Windows, cross-drive paths bypass this check. Consider realpath canonicalization.
+    if (!Instance.containsPath(full)) {
+      throw new Error(`Access denied: path escapes project directory`)
+    }
+
+    const dir = path.dirname(full)
+    await fs.promises.mkdir(dir, { recursive: true })
+
+    const file = Bun.file(full)
+    const exists = await file.exists()
+    const data = input.encoding === "base64" ? Buffer.from(input.content, "base64") : input.content
+
+    await Bun.write(full, data)
+    await Bus.publish(File.Event.Edited, {
+      file: full,
+    })
+    await Bus.publish(FileWatcher.Event.Updated, {
+      file: full,
+      event: exists ? "change" : "add",
+    })
+    await LSP.touchFile(full, true)
+  }
+
+  export async function mkdir(input: MkdirInput) {
+    using _ = log.time("mkdir", { path: input.path })
+    const full = path.join(Instance.directory, input.path)
+
+    // TODO: Filesystem.contains is lexical only - symlinks inside the project can escape.
+    // TODO: On Windows, cross-drive paths bypass this check. Consider realpath canonicalization.
+    if (!Instance.containsPath(full)) {
+      throw new Error(`Access denied: path escapes project directory`)
+    }
+
+    await fs.promises.mkdir(full, { recursive: true })
+    await Bus.publish(FileWatcher.Event.Updated, {
+      file: full,
+      event: "add",
+    })
+  }
+
+  export async function rename(input: RenameInput) {
+    using _ = log.time("rename", { from: input.from, to: input.to })
+    if (input.from === input.to) return
+
+    const from = path.join(Instance.directory, input.from)
+    const to = path.join(Instance.directory, input.to)
+
+    // TODO: Filesystem.contains is lexical only - symlinks inside the project can escape.
+    // TODO: On Windows, cross-drive paths bypass this check. Consider realpath canonicalization.
+    if (!Instance.containsPath(from) || !Instance.containsPath(to)) {
+      throw new Error(`Access denied: path escapes project directory`)
+    }
+
+    await fs.promises.mkdir(path.dirname(to), { recursive: true })
+    await fs.promises.rename(from, to)
+
+    await Bus.publish(FileWatcher.Event.Updated, {
+      file: from,
+      event: "unlink",
+    })
+    await Bus.publish(FileWatcher.Event.Updated, {
+      file: to,
+      event: "add",
+    })
+
+    const info = await fs.promises.lstat(to)
+    if (info.isFile()) {
+      await LSP.touchFile(to, true)
+    }
+  }
+
+  export async function remove(input: DeleteInput) {
+    using _ = log.time("delete", { file: input.path })
+    const full = path.join(Instance.directory, input.path)
+
+    // TODO: Filesystem.contains is lexical only - symlinks inside the project can escape.
+    // TODO: On Windows, cross-drive paths bypass this check. Consider realpath canonicalization.
+    if (!Instance.containsPath(full)) {
+      throw new Error(`Access denied: path escapes project directory`)
+    }
+
+    const info = await fs.promises.lstat(full)
+    if (info.isDirectory() && !input.recursive) {
+      throw new Error("Refusing to delete directory without recursive flag")
+    }
+
+    if (info.isDirectory()) {
+      await fs.promises.rm(full, { recursive: true })
+    }
+
+    if (!info.isDirectory()) {
+      await fs.promises.unlink(full)
+    }
+
+    await Bus.publish(FileWatcher.Event.Updated, {
+      file: full,
+      event: "unlink",
+    })
   }
 
   export async function list(dir?: string) {

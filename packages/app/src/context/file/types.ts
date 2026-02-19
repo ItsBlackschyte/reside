@@ -27,6 +27,9 @@ export type FileState = {
   loading?: boolean
   error?: string
   content?: FileContent
+  draft?: string
+  dirty?: boolean
+  saving?: boolean
 }
 
 export function selectionFromLines(range: SelectedLineRange): FileSelection {

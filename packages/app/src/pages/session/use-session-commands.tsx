@@ -11,6 +11,7 @@ import { usePrompt } from "@/context/prompt"
 import { useSDK } from "@/context/sdk"
 import { useSync } from "@/context/sync"
 import { useTerminal } from "@/context/terminal"
+import { useTask } from "@/context/task"
 import { DialogSelectFile } from "@/components/dialog-select-file"
 import { DialogSelectModel } from "@/components/dialog-select-model"
 import { DialogSelectMcp } from "@/components/dialog-select-mcp"
@@ -33,6 +34,7 @@ export const useSessionCommands = (input: {
   sdk: ReturnType<typeof useSDK>
   sync: ReturnType<typeof useSync>
   terminal: ReturnType<typeof useTerminal>
+  task: ReturnType<typeof useTask>
   layout: ReturnType<typeof useLayout>
   params: ReturnType<typeof useParams>
   navigate: ReturnType<typeof useNavigate>
@@ -180,6 +182,58 @@ export const useSessionCommands = (input: {
         if (input.terminal.all().length > 0) input.terminal.new()
         input.view().terminal.open()
       },
+    },
+    {
+      id: "terminal.split.horizontal",
+      title: input.language.t("terminal.split.horizontal"),
+      category: input.language.t("command.category.terminal"),
+      keybind: "ctrl+shift+5",
+      onSelect: () => {
+        const active = input.terminal.active()
+        if (active) {
+          input.terminal.split(active, "horizontal")
+          input.view().terminal.open()
+        }
+      },
+    },
+    {
+      id: "terminal.split.vertical",
+      title: input.language.t("terminal.split.vertical"),
+      category: input.language.t("command.category.terminal"),
+      keybind: "ctrl+shift+\\",
+      onSelect: () => {
+        const active = input.terminal.active()
+        if (active) {
+          input.terminal.split(active, "vertical")
+          input.view().terminal.open()
+        }
+      },
+    },
+    {
+      id: "terminal.unsplit",
+      title: input.language.t("terminal.unsplit"),
+      category: input.language.t("command.category.terminal"),
+      onSelect: () => {
+        const active = input.terminal.active()
+        if (active) {
+          input.terminal.unsplit(active)
+        }
+      },
+    },
+    {
+      id: "run.toggle",
+      title: input.language.t("command.run.toggle"),
+      description: "",
+      category: input.language.t("command.category.view"),
+      keybind: "ctrl+shift+r",
+      onSelect: () => input.view().run.toggle(),
+    },
+    {
+      id: "task.refresh",
+      title: input.language.t("command.task.refresh"),
+      description: "",
+      category: input.language.t("command.category.task"),
+      onSelect: () => input.task.refresh(),
     },
     {
       id: "steps.toggle",

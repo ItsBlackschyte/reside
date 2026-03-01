@@ -1,11 +1,12 @@
 import { batch, createMemo } from "solid-js"
-import { createStore, produce, reconcile } from "solid-js/store"
+import { createStore, produce, reconcile, type SetStoreFunction } from "solid-js/store"
 import { Binary } from "@opencode-ai/util/binary"
 import { retry } from "@opencode-ai/util/retry"
 import { createSimpleContext } from "@opencode-ai/ui/context"
 import { useGlobalSync } from "./global-sync"
 import { useSDK } from "./sdk"
-import type { Message, Part } from "@opencode-ai/sdk/v2/client"
+import type { Message, Part, ProviderListResponse, Path } from "@opencode-ai/sdk/v2/client"
+import type { State } from "./global-sync/types"
 
 const keyFor = (directory: string, id: string) => `${directory}\n${id}`
 
@@ -54,15 +55,46 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
     const globalSync = useGlobalSync()
     const sdk = useSDK()
 
+    const defaultPath: Path = { state: "", config: "", worktree: "", directory: "", home: "" }
+    const defaultProvider: ProviderListResponse = { all: [], connected: [], default: {} }
+    const defaultState: State = {
+      status: "loading",
+      agent: [],
+      command: [],
+      project: "",
+      projectMeta: undefined,
+      icon: undefined,
+      provider: defaultProvider,
+      config: {},
+      path: defaultPath,
+      session: [],
+      sessionTotal: 0,
+      session_status: {},
+      session_diff: {},
+      todo: {},
+      permission: {},
+      question: {},
+      mcp: {},
+      lsp: [],
+      vcs: undefined,
+      limit: 0,
+      message: {},
+      part: {},
+    }
+    const noopSetter: SetStoreFunction<State> = () => undefined
+
     type Child = ReturnType<(typeof globalSync)["child"]>
     type Setter = Child[1]
 
     const current = createMemo(() => globalSync.child(sdk.directory))
+    const safeChild = () => current() ?? ([defaultState, noopSetter] as const)
+    const safeStore = () => safeChild()[0]
+    const safeSetter = () => safeChild()[1]
     const target = (directory?: string) => {
-      if (!directory || directory === sdk.directory) return current()
+      if (!directory || directory === sdk.directory) return safeChild()
       return globalSync.child(directory)
     }
-    const absolute = (path: string) => (current()[0].path.directory + "/" + path).replace("//", "/")
+      const absolute = (path: string) => (safeStore().path.directory + "/" + path).replace("//", "/")
     const chunk = 400
     const inflight = new Map<string, Promise<void>>()
     const inflightDiff = new Map<string, Promise<void>>()
@@ -74,7 +106,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
     })
 
     const getSession = (sessionID: string) => {
-      const store = current()[0]
+      const store = safeStore()
       const match = Binary.search(store.session, sessionID, (s) => s.id)
       if (match.found) return store.session[match.index]
       return undefined
@@ -129,19 +161,19 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
 
     return {
       get data() {
-        return current()[0]
+        return safeStore()
       },
       get set(): Setter {
-        return current()[1]
+        return safeSetter()
       },
       get status() {
-        return current()[0].status
+        return safeStore().status
       },
       get ready() {
-        return current()[0].status !== "loading"
+        return safeStore().status !== "loading"
       },
       get project() {
-        const store = current()[0]
+        const store = safeStore()
         const match = Binary.search(globalSync.data.project, store.project, (p) => p.id)
         if (match.found) return globalSync.data.project[match.index]
         return undefined
@@ -293,7 +325,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
         },
         history: {
           more(sessionID: string) {
-            const store = current()[0]
+            const store = safeStore()
             const key = keyFor(sdk.directory, sessionID)
             if (store.message[sessionID] === undefined) return false
             if (meta.limit[key] === undefined) return false
@@ -335,7 +367,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
             setStore("session", reconcile(sessions, { key: "id" }))
           })
         },
-        more: createMemo(() => current()[0].session.length >= current()[0].limit),
+          more: createMemo(() => safeStore().session.length >= safeStore().limit),
         archive: async (sessionID: string) => {
           const directory = sdk.directory
           const client = sdk.client
@@ -351,7 +383,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
       },
       absolute,
       get directory() {
-        return current()[0].path.directory
+          return safeStore().path.directory
       },
     }
   },

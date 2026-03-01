@@ -695,6 +695,36 @@ export const SessionRoutes = lazy(() =>
       },
     )
     .post(
+      "/prompt/enhance",
+      describeRoute({
+        summary: "Enhance prompt",
+        description: "Rewrite a prompt for clarity without sending it to a session.",
+        operationId: "session.prompt_enhance",
+        responses: {
+          200: {
+            description: "Enhanced prompt",
+            content: {
+              "application/json": {
+                schema: resolver(
+                  z
+                    .object({
+                      text: z.string(),
+                    })
+                    .meta({ ref: "PromptEnhance" }),
+                ),
+              },
+            },
+          },
+          ...errors(400),
+        },
+      }),
+      validator("json", SessionPrompt.EnhanceInput),
+      async (c) => {
+        const body = c.req.valid("json")
+        return c.json(await SessionPrompt.enhance(body))
+      },
+    )
+    .post(
       "/:sessionID/message",
       describeRoute({
         summary: "Send message",

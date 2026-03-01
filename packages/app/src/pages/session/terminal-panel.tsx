@@ -1,4 +1,4 @@
-import { createMemo, For, Show } from "solid-js"
+import { createMemo, For, Show, createSignal } from "solid-js"
 import { Tabs } from "@opencode-ai/ui/tabs"
 import { ResizeHandle } from "@opencode-ai/ui/resize-handle"
 import { IconButton } from "@opencode-ai/ui/icon-button"
@@ -8,10 +8,89 @@ import type { DragEvent } from "@thisbeyond/solid-dnd"
 import { ConstrainDragYAxis } from "@/utils/solid-dnd"
 import { SortableTerminalTab } from "@/components/session"
 import { Terminal } from "@/components/terminal"
-import { useTerminal, type LocalPTY } from "@/context/terminal"
+import { useTerminal, type LocalPTY, type TerminalSplit } from "@/context/terminal"
 import { useLanguage } from "@/context/language"
 import { useCommand } from "@/context/command"
 import { terminalTabLabel } from "@/pages/session/terminal-label"
+
+function TerminalSplitContainer(props: {
+  split: TerminalSplit
+  terminals: LocalPTY[]
+  activeId: string | undefined
+  onCleanup: (pty: LocalPTY) => void
+  onClone: (id: string) => void
+}) {
+  const [splitSize, setSplitSize] = createSignal(50)
+  const isHorizontal = () => props.split.direction === "horizontal"
+
+  return (
+    <div
+      class="size-full flex"
+      style={{ "flex-direction": isHorizontal() ? "row" : "column" }}
+    >
+      <For each={props.terminals}>
+        {(pty, index) => (
+          <>
+            <div
+              class="relative overflow-hidden"
+              style={{
+                width: isHorizontal() ? `${index() === 0 ? splitSize() : 100 - splitSize()}%` : "100%",
+                height: isHorizontal() ? "100%" : `${index() === 0 ? splitSize() : 100 - splitSize()}%`,
+              }}
+            >
+              <Show when={pty.id} keyed>
+                <Terminal
+                  pty={pty}
+                  onCleanup={props.onCleanup}
+                  onConnectError={() => props.onClone(pty.id)}
+                />
+              </Show>
+            </div>
+            <Show when={index() === 0 && props.terminals.length > 1}>
+              <div
+                class="flex-shrink-0 bg-border-weak-base hover:bg-border-base transition-colors"
+                style={{
+                  width: isHorizontal() ? "4px" : "100%",
+                  height: isHorizontal() ? "100%" : "4px",
+                  cursor: isHorizontal() ? "col-resize" : "row-resize",
+                }}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  const startX = e.clientX
+                  const startY = e.clientY
+                  const startSize = splitSize()
+                  const targetEl = e.target as HTMLElement
+                  const container = targetEl.parentElement
+                  if (!container) return
+                  
+                  const handleMove = (moveE: MouseEvent) => {
+                    if (isHorizontal()) {
+                      const delta = moveE.clientX - startX
+                      const containerWidth = container.clientWidth || 1
+                      setSplitSize(Math.max(10, Math.min(90, startSize + (delta / containerWidth) * 100)))
+                    } else {
+                      const delta = moveE.clientY - startY
+                      const containerHeight = container.clientHeight || 1
+                      setSplitSize(Math.max(10, Math.min(90, startSize + (delta / containerHeight) * 100)))
+                    }
+                  }
+                  
+                  const handleUp = () => {
+                    document.removeEventListener("mousemove", handleMove)
+                    document.removeEventListener("mouseup", handleUp)
+                  }
+                  
+                  document.addEventListener("mousemove", handleMove)
+                  document.addEventListener("mouseup", handleUp)
+                }}
+              />
+            </Show>
+          </>
+        )}
+      </For>
+    </div>
+  )
+}
 
 export function TerminalPanel(props: {
   open: boolean
@@ -28,6 +107,28 @@ export function TerminalPanel(props: {
   handleTerminalDragEnd: () => void
   onCloseTab: () => void
 }) {
+  const allTerminals = createMemo(() => props.terminal.all())
+  const allSplits = createMemo(() => props.terminal.splits())
+
+  const activeSplitGroup = createMemo(() => {
+    const activeId = props.terminal.active()
+    if (!activeId) return null
+    const splits = allSplits()
+    return splits.find((s) => s.terminals.includes(activeId)) || null
+  })
+
+  const splitTerminals = createMemo(() => {
+    const split = activeSplitGroup()
+    if (!split) return []
+    return allTerminals().filter((t) => split.terminals.includes(t.id))
+  })
+
+  const nonSplitTerminals = createMemo(() => {
+    const splits = allSplits()
+    const splitIds = new Set(splits.flatMap((s) => s.terminals))
+    return allTerminals().filter((t) => !splitIds.has(t.id))
+  })
+
   return (
     <Show when={props.open}>
       <div
@@ -86,8 +187,8 @@ export function TerminalPanel(props: {
                 class="!h-auto !flex-none"
               >
                 <Tabs.List class="h-10">
-                  <SortableProvider ids={props.terminal.all().map((t: LocalPTY) => t.id)}>
-                    <For each={props.terminal.all()}>
+                  <SortableProvider ids={allTerminals().map((t: LocalPTY) => t.id)}>
+                    <For each={allTerminals()}>
                       {(pty) => (
                         <SortableTerminalTab
                           terminal={pty}
@@ -117,31 +218,44 @@ export function TerminalPanel(props: {
                 </Tabs.List>
               </Tabs>
               <div class="flex-1 min-h-0 relative">
-                <For each={props.terminal.all()}>
-                  {(pty) => (
-                    <div
-                      id={`terminal-wrapper-${pty.id}`}
-                      class="absolute inset-0"
-                      style={{
-                        display: props.terminal.active() === pty.id ? "block" : "none",
-                      }}
-                    >
-                      <Show when={pty.id} keyed>
-                        <Terminal
-                          pty={pty}
-                          onCleanup={props.terminal.update}
-                          onConnectError={() => props.terminal.clone(pty.id)}
-                        />
-                      </Show>
-                    </div>
+                <Show when={activeSplitGroup()} keyed>
+                  {(split) => (
+                    <TerminalSplitContainer
+                      split={split}
+                      terminals={splitTerminals()}
+                      activeId={props.terminal.active()}
+                      onCleanup={props.terminal.update}
+                      onClone={(id) => props.terminal.clone(id)}
+                    />
                   )}
-                </For>
+                </Show>
+                <Show when={!activeSplitGroup()}>
+                  <For each={nonSplitTerminals()}>
+                    {(pty) => (
+                      <div
+                        id={`terminal-wrapper-${pty.id}`}
+                        class="absolute inset-0"
+                        style={{
+                          display: props.terminal.active() === pty.id ? "block" : "none",
+                        }}
+                      >
+                        <Show when={pty.id} keyed>
+                          <Terminal
+                            pty={pty}
+                            onCleanup={props.terminal.update}
+                            onConnectError={() => props.terminal.clone(pty.id)}
+                          />
+                        </Show>
+                      </div>
+                    )}
+                  </For>
+                </Show>
               </div>
             </div>
             <DragOverlay>
               <Show when={props.activeTerminalDraggable()}>
                 {(draggedId) => {
-                  const pty = createMemo(() => props.terminal.all().find((t: LocalPTY) => t.id === draggedId()))
+                  const pty = createMemo(() => allTerminals().find((t: LocalPTY) => t.id === draggedId()))
                   return (
                     <Show when={pty()}>
                       {(t) => (

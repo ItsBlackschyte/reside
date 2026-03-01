@@ -146,6 +146,79 @@ export namespace SessionPrompt {
   })
   export type PromptInput = z.infer<typeof PromptInput>
 
+  export const EnhanceInput = z.object({
+    sessionID: Identifier.schema("session").optional(),
+    text: z.string(),
+    model: z
+      .object({
+        providerID: z.string(),
+        modelID: z.string(),
+      })
+      .optional(),
+    agent: z.string().optional(),
+  })
+  export type EnhanceInput = z.infer<typeof EnhanceInput>
+
+  export const enhance = fn(EnhanceInput, async (input) => {
+    const original = input.text
+    const normalized = original.replace(/\r\n?/g, "\n")
+    if (!normalized.trim()) return { text: original }
+
+    const agent = await Agent.get("enhance")
+    if (!agent) return { text: original }
+
+    const target = input.model ?? (await Provider.defaultModel())
+    const small = await Provider.getSmallModel(target.providerID)
+    const model = small ?? (await Provider.getModel(target.providerID, target.modelID))
+
+    const sessionID = input.sessionID ?? Identifier.ascending("session")
+    const user: MessageV2.User = {
+      id: Identifier.ascending("message"),
+      sessionID,
+      role: "user",
+      time: { created: Date.now() },
+      agent: agent.name,
+      model: { providerID: model.providerID, modelID: model.id },
+    }
+
+    const header = input.agent ? `Target agent: ${input.agent}\n\n` : ""
+    const message = `${header}<prompt>\n${normalized}\n</prompt>`
+
+    const result = await LLM.stream({
+      agent,
+      user,
+      system: [],
+      small: true,
+      tools: {},
+      model,
+      abort: new AbortController().signal,
+      sessionID,
+      retries: 1,
+      messages: [
+        {
+          role: "user",
+          content: message,
+        },
+      ],
+    }).catch((error) => {
+      log.error("prompt enhance failed", { error })
+      return undefined
+    })
+
+    if (!result) return { text: original }
+
+    const output = await result.text.catch((error) => {
+      log.error("prompt enhance failed", { error })
+      return undefined
+    })
+    if (!output) return { text: original }
+
+    const cleaned = output.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim()
+    if (!cleaned) return { text: original }
+
+    return { text: cleaned }
+  })
+
   export const prompt = fn(PromptInput, async (input) => {
     const session = await Session.get(input.sessionID)
     await SessionRevert.cleanup(session)

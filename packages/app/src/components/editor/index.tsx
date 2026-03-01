@@ -3,7 +3,8 @@ import { createEffect, createMemo, onCleanup, onMount } from "solid-js"
 import { useTheme } from "@opencode-ai/ui/theme"
 import { monoFontFamily, useSettings } from "@/context/settings"
 import type { SelectedLineRange } from "@/context/file"
-import { monaco, setupMonaco } from "./monaco"
+import { useLSP, type Diagnostic, type Location } from "@/context/lsp"
+import { monaco, setupMonaco, setLSPClient } from "./monaco"
 
 type EditorProps = {
   path: string
@@ -15,6 +16,7 @@ type EditorProps = {
   onSave?: () => void
   onSelection?: (range: SelectedLineRange | null) => void
   onScroll?: (top: number, left: number) => void
+  onGoToDefinition?: (location: Location) => void
   class?: string
 }
 
@@ -47,12 +49,29 @@ function uri(path: string) {
   return monaco.Uri.parse(`file:///${parts.join("/")}`)
 }
 
+function toMonacoSeverity(severity: Diagnostic["severity"]): monaco.MarkerSeverity {
+  switch (severity) {
+    case 1:
+      return monaco.MarkerSeverity.Error
+    case 2:
+      return monaco.MarkerSeverity.Warning
+    case 3:
+      return monaco.MarkerSeverity.Info
+    case 4:
+      return monaco.MarkerSeverity.Hint
+    default:
+      return monaco.MarkerSeverity.Error
+  }
+}
+
 export function Editor(props: EditorProps) {
   let root!: HTMLDivElement
   let editor: monaco.editor.IStandaloneCodeEditor | undefined
   let model: monaco.editor.ITextModel | undefined
+  let ownsModel = false
   const settings = useSettings()
   const theme = useTheme()
+  const lsp = useLSP()
   const state = { sync: false }
   const timer = { value: 0 }
 
@@ -68,9 +87,38 @@ export function Editor(props: EditorProps) {
     monaco.editor.setTheme("vs")
   }
 
+  const updateDiagnostics = (diagnostics: Diagnostic[]) => {
+    if (!model) return
+    const markers: monaco.editor.IMarkerData[] = diagnostics.map((d) => ({
+      severity: toMonacoSeverity(d.severity),
+      message: d.message,
+      startLineNumber: d.range.start.line + 1,
+      startColumn: d.range.start.character + 1,
+      endLineNumber: d.range.end.line + 1,
+      endColumn: d.range.end.character + 1,
+      source: d.source,
+    }))
+    monaco.editor.setModelMarkers(model, "lsp", markers)
+  }
+
   onMount(() => {
     setupMonaco()
-    model = monaco.editor.createModel(props.value ?? "", langId(), doc())
+
+    setLSPClient({
+      hover: lsp.hover,
+      definition: lsp.definition,
+      references: lsp.references,
+      completion: lsp.completion,
+    })
+
+    const existingModel = monaco.editor.getModel(doc())
+    if (existingModel) {
+      model = existingModel
+      ownsModel = false
+    } else {
+      model = monaco.editor.createModel(props.value ?? "", langId(), doc())
+      ownsModel = true
+    }
     editor = monaco.editor.create(root, {
       model,
       readOnly: props.readOnly ?? false,
@@ -95,6 +143,38 @@ export function Editor(props: EditorProps) {
       props.onSave?.()
     })
 
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.F12, async () => {
+      if (!editor || !lsp) return
+      const position = editor.getPosition()
+      if (!position) return
+      const locations = await lsp.definition(props.path, position.lineNumber - 1, position.column - 1)
+      if (locations.length > 0) {
+        const loc = locations[0]
+        const targetUri = monaco.Uri.parse(`file:///${loc.uri.split("/").map(encodeURIComponent).join("/")}`)
+        const targetModel = monaco.editor.getModel(targetUri) || await monaco.editor.createModel("", undefined, targetUri)
+        editor.setModel(targetModel)
+        const range = loc.range
+        editor.setSelection(new monaco.Selection(range.start.line + 1, range.start.character + 1, range.end.line + 1, range.end.character + 1))
+        editor.revealLineInCenter(range.start.line + 1)
+      }
+    })
+
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyR, async () => {
+      if (!editor || !lsp) return
+      const position = editor.getPosition()
+      if (!position) return
+      const locations = await lsp.references(props.path, position.lineNumber - 1, position.column - 1)
+      if (locations.length > 0) {
+        const loc = locations[0]
+        const targetUri = monaco.Uri.parse(`file:///${loc.uri.split("/").map(encodeURIComponent).join("/")}`)
+        const targetModel = monaco.editor.getModel(targetUri) || await monaco.editor.createModel("", undefined, targetUri)
+        editor.setModel(targetModel)
+        const range = loc.range
+        editor.setSelection(new monaco.Selection(range.start.line + 1, range.start.character + 1, range.end.line + 1, range.end.character + 1))
+        editor.revealLineInCenter(range.start.line + 1)
+      }
+    })
+
     const scheduleSave = () => {
       if (!settings.general.autoSave()) return
       if (timer.value) clearTimeout(timer.value)
@@ -111,6 +191,7 @@ export function Editor(props: EditorProps) {
         if (!model) return
         props.onChange?.(model.getValue())
         scheduleSave()
+        lsp.touch(props.path)
       }),
     )
 
@@ -137,11 +218,14 @@ export function Editor(props: EditorProps) {
       }),
     )
 
+    lsp.touch(props.path, false)
+
     onCleanup(() => {
+      setLSPClient(null)
       if (timer.value) clearTimeout(timer.value)
       for (const item of cleanup) item.dispose()
       editor?.dispose()
-      model?.dispose()
+      if (ownsModel) model?.dispose()
     })
   })
 
@@ -186,6 +270,11 @@ export function Editor(props: EditorProps) {
     if (props.scrollLeft !== undefined && editor.getScrollLeft() !== props.scrollLeft) {
       editor.setScrollLeft(props.scrollLeft)
     }
+  })
+
+  createEffect(() => {
+    const diagnostics = lsp.getDiagnosticsForFile(props.path)
+    updateDiagnostics(diagnostics)
   })
 
   return <div ref={root} class={`size-full ${props.class ?? ""}`} />

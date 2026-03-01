@@ -36,21 +36,33 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     }
 
     const agent = (() => {
-      const list = createMemo(() => sync.data.agent.filter((x) => x.mode !== "subagent" && !x.hidden))
-      const [store, setStore] = createStore<{
-        current?: string
-      }>({
-        current: list()[0]?.name,
+      const list = createMemo(() => {
+        const raw = (sync.data as any)?.agent
+        const items =
+          raw && typeof raw.filter === "function"
+            ? (raw as any[])
+            : raw && typeof raw.length === "number"
+              ? Array.from(raw as ArrayLike<any>)
+              : []
+        return items.filter((x) => x.mode !== "subagent" && !x.hidden)
+      })
+      const [store, setStore] = createStore<{ current?: string }>({ current: undefined })
+      createMemo(() => {
+        const items = list() ?? []
+        if (items.length > 0 && !store.current) {
+          setStore("current", items[0].name)
+        }
+        return items
       })
       return {
         list,
         current() {
-          const available = list()
+          const available = list() ?? []
           if (available.length === 0) return undefined
           return available.find((x) => x.name === store.current) ?? available[0]
         },
         set(name: string | undefined) {
-          const available = list()
+          const available = list() ?? []
           if (available.length === 0) {
             setStore("current", undefined)
             return
@@ -62,7 +74,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           setStore("current", available[0].name)
         },
         move(direction: 1 | -1) {
-          const available = list()
+          const available = list() ?? []
           if (available.length === 0) {
             setStore("current", undefined)
             return
@@ -92,7 +104,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       })
 
       const fallbackModel = createMemo<ModelKey | undefined>(() => {
-        if (sync.data.config.model) {
+        if (sync.data.config?.model) {
           const [providerID, modelID] = sync.data.config.model.split("/")
           if (isModelValid({ providerID, modelID })) {
             return {

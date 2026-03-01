@@ -26,7 +26,9 @@ import type { IconName } from "@opencode-ai/ui/icons/provider"
 import { Tooltip, TooltipKeybind } from "@opencode-ai/ui/tooltip"
 import { IconButton } from "@opencode-ai/ui/icon-button"
 import { Select } from "@opencode-ai/ui/select"
+import { Spinner } from "@opencode-ai/ui/spinner"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
+import { showToast } from "@opencode-ai/ui/toast"
 import { ModelSelectorPopover } from "@/components/dialog-select-model"
 import { DialogSelectModelUnpaid } from "@/components/dialog-select-model-unpaid"
 import { useProviders } from "@/hooks/use-providers"
@@ -46,6 +48,7 @@ import { PromptImageAttachments } from "./prompt-input/image-attachments"
 import { PromptDragOverlay } from "./prompt-input/drag-overlay"
 import { promptPlaceholder } from "./prompt-input/placeholder"
 import { ImagePreview } from "@opencode-ai/ui/image-preview"
+import { DialogContextBuilder } from "@/components/dialog-context-builder"
 
 interface PromptInputProps {
   class?: string
@@ -210,6 +213,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     draggingType: "image" | "@mention" | null
     mode: "normal" | "shell"
     applyingHistory: boolean
+    enhancing: boolean
   }>({
     popover: null,
     historyIndex: -1,
@@ -218,6 +222,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     draggingType: null,
     mode: "normal",
     applyingHistory: false,
+    enhancing: false,
   })
   const placeholder = createMemo(() =>
     promptPlaceholder({
@@ -289,6 +294,67 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const [composing, setComposing] = createSignal(false)
   const isImeComposing = (event: KeyboardEvent) => event.isComposing || composing() || event.keyCode === 229
 
+  const toList = <T,>(value: T[] | ArrayLike<T> | null | undefined) => {
+    if (Array.isArray(value)) return value
+    if (value && typeof value === "object" && "length" in value) {
+      return Array.from(value as ArrayLike<T>)
+    }
+    return []
+  }
+
+  type TokenItem = { token: string; part: FileAttachmentPart | AgentPart }
+
+  const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+  const buildEnhanceText = (parts: Prompt) => {
+    const items: TokenItem[] = []
+    const text = parts.reduce((acc, part) => {
+      if (part.type === "text") return acc + part.content
+      if (part.type === "file" || part.type === "agent") {
+        const token = `__OC_PART_${items.length}__`
+        items.push({ token, part })
+        return acc + token
+      }
+      return acc
+    }, "")
+    return { text, items }
+  }
+
+  const rebuildPrompt = (text: string, items: TokenItem[]) => {
+    if (items.length === 0) {
+      if (!text) return DEFAULT_PROMPT
+      return [{ type: "text", content: text, start: 0, end: text.length } as const]
+    }
+
+    const map = new Map(items.map((item) => [item.token, item.part]))
+    const pattern = items.map((item) => escapeRegExp(item.token)).join("|")
+    const chunks = text.split(new RegExp(`(${pattern})`, "g")).filter(Boolean)
+    const result: Prompt = []
+    let position = 0
+
+    for (const chunk of chunks) {
+      const part = map.get(chunk)
+      if (part) {
+        const content = part.content
+        const end = position + content.length
+        if (part.type === "file") {
+          result.push({ ...part, start: position, end })
+        }
+        if (part.type === "agent") {
+          result.push({ ...part, start: position, end })
+        }
+        position = end
+        continue
+      }
+
+      result.push({ type: "text", content: chunk, start: position, end: position + chunk.length })
+      position += chunk.length
+    }
+
+    if (result.length === 0) return DEFAULT_PROMPT
+    return result
+  }
+
   createEffect(() => {
     if (!isFocused()) setStore("popover", null)
   })
@@ -299,11 +365,11 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     if (!isFocused()) setComposing(false)
   })
 
-  const agentList = createMemo(() =>
-    sync.data.agent
+  const agentList = createMemo(() => {
+    return toList(sync.data.agent)
       .filter((agent) => !agent.hidden && agent.mode !== "primary")
-      .map((agent): AtOption => ({ type: "agent", name: agent.name, display: agent.name })),
-  )
+      .map((agent): AtOption => ({ type: "agent", name: agent.name, display: agent.name }))
+  })
 
   const handleAtSelect = (option: AtOption | undefined) => {
     if (!option) return
@@ -367,7 +433,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         type: "builtin" as const,
       }))
 
-    const custom = sync.data.command.map((cmd) => ({
+    const custom = toList(sync.data.command).map((cmd) => ({
       id: `custom.${cmd.name}`,
       trigger: cmd.name,
       title: cmd.name,
@@ -792,6 +858,76 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     onSubmit: props.onSubmit,
   })
 
+  const enhancePrompt = async () => {
+    if (store.enhancing || store.mode !== "normal") return
+
+    const currentPrompt = prompt.current()
+    const images = currentPrompt.filter((part): part is ImageAttachmentPart => part.type === "image")
+    const parts = currentPrompt.filter((part) => part.type !== "image")
+    const built = buildEnhanceText(parts)
+    if (!built.text.trim()) return
+
+    const model = local.model.current()
+    if (!model) {
+      showToast({
+        title: language.t("prompt.toast.modelAgentRequired.title"),
+        description: language.t("prompt.toast.modelAgentRequired.description"),
+      })
+      return
+    }
+
+    setStore("enhancing", true)
+    const headers = (() => {
+      const isNonASCII = /[^\x00-\x7F]/.test(sdk.directory)
+      const directory = isNonASCII ? encodeURIComponent(sdk.directory) : sdk.directory
+      return {
+        "Content-Type": "application/json",
+        "x-opencode-directory": directory,
+      }
+    })()
+
+    const fetcher = platform.fetch ?? fetch
+    const result = await fetcher(`${sdk.url}/session/prompt/enhance`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          text: built.text,
+          model: { providerID: model.provider.id, modelID: model.id },
+          agent: local.agent.current()?.name,
+        }),
+      })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Request failed (${res.status})`)
+        return (await res.json()) as { text: string }
+      })
+      .catch((error) => {
+        showToast({
+          title: language.t("prompt.action.enhance"),
+          description: error instanceof Error ? error.message : language.t("common.requestFailed"),
+        })
+        return undefined
+      })
+
+    setStore("enhancing", false)
+    if (!result?.text) return
+
+    if (built.items.some((item) => !result.text.includes(item.token))) {
+      showToast({
+        title: language.t("prompt.action.enhance"),
+        description: language.t("common.requestFailed"),
+      })
+      return
+    }
+
+    const rebuilt = rebuildPrompt(result.text.replace(/\r\n?/g, "\n"), built.items)
+    const next = [...rebuilt, ...images]
+    prompt.set(next, promptLength(next))
+    requestAnimationFrame(() => {
+      editorRef.focus()
+      setCursorPosition(editorRef, promptLength(next))
+    })
+  }
+
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Backspace") {
       const selection = window.getSelection()
@@ -1152,6 +1288,20 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
             <div class="flex items-center gap-1 mr-1">
               <SessionContextUsage />
               <Show when={store.mode === "normal"}>
+                <Tooltip placement="top" value={language.t("prompt.action.enhance")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    class="size-6 px-1"
+                    onClick={enhancePrompt}
+                    disabled={!prompt.dirty() || working() || store.enhancing}
+                    aria-label={language.t("prompt.action.enhance")}
+                  >
+                    <Show when={!store.enhancing} fallback={<Spinner class="size-4" />}>
+                      <Icon name="models" class="size-4.5" />
+                    </Show>
+                  </Button>
+                </Tooltip>
                 <Tooltip placement="top" value={language.t("prompt.action.attachFile")}>
                   <Button
                     type="button"
@@ -1161,6 +1311,27 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                     aria-label={language.t("prompt.action.attachFile")}
                   >
                     <Icon name="photo" class="size-4.5" />
+                  </Button>
+                </Tooltip>
+                <Tooltip placement="top" value={language.t("context.builder.button")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    class="size-6 px-1"
+                    onClick={() =>
+                      dialog.show(() => (
+                        <DialogContextBuilder
+                          onAddFiles={(paths) => {
+                            for (const path of paths) {
+                              prompt.context.add({ type: "file", path })
+                            }
+                          }}
+                        />
+                      ))
+                    }
+                    aria-label={language.t("context.builder.button")}
+                  >
+                    <Icon name="folder" class="size-4.5" />
                   </Button>
                 </Tooltip>
               </Show>

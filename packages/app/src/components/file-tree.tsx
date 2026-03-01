@@ -14,6 +14,7 @@ import {
   For,
   Match,
   on,
+  onMount,
   Show,
   splitProps,
   Switch,
@@ -25,6 +26,11 @@ import { Dynamic } from "solid-js/web"
 import type { FileNode } from "@opencode-ai/sdk/v2"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { useLanguage } from "@/context/language"
+
+export type CreatingItem = {
+  type: "file" | "folder"
+  parentPath: string
+} | null
 
 function pathToFileUrl(filepath: string): string {
   const encodedPath = filepath
@@ -81,6 +87,11 @@ export default function FileTree(props: {
   draggable?: boolean
   tooltip?: boolean
   onFileClick?: (file: FileNode) => void
+  selectedFolder?: string
+  onFolderSelect?: (path: string) => void
+  creatingItem?: CreatingItem
+  onCreateSubmit?: (name: string, type: "file" | "folder") => void
+  onCreateCancel?: () => void
 
   _filter?: Filter
   _marks?: Set<string>
@@ -318,6 +329,44 @@ export default function FileTree(props: {
     })
   })
 
+  let inputRef: HTMLInputElement | undefined
+  const [inputValue, setInputValue] = createSignal("")
+
+  const showCreateInput = createMemo(() => {
+    const item = props.creatingItem
+    if (!item) return false
+    return item.parentPath === props.path
+  })
+
+  createEffect(() => {
+    if (showCreateInput()) {
+      setInputValue("")
+      setTimeout(() => inputRef?.focus(), 0)
+    }
+  })
+
+  const handleCreateSubmit = () => {
+    const name = inputValue().trim()
+    if (!name) {
+      props.onCreateCancel?.()
+      return
+    }
+    const item = props.creatingItem
+    if (item) {
+      props.onCreateSubmit?.(name, item.type)
+    }
+  }
+
+  const handleCreateKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault()
+      handleCreateSubmit()
+    }
+    if (e.key === "Escape") {
+      props.onCreateCancel?.()
+    }
+  }
+
   const Node = (
     p: ParentProps &
       ComponentProps<"div"> &
@@ -333,6 +382,7 @@ export default function FileTree(props: {
         classList={{
           "w-full min-w-0 h-6 flex items-center justify-start gap-x-1.5 rounded-md px-1.5 py-0 text-left hover:bg-surface-raised-base-hover active:bg-surface-base-active transition-colors cursor-pointer": true,
           "bg-surface-base-active": local.node.path === props.active,
+          "bg-surface-raised-base": local.node.type === "directory" && local.node.path === props.selectedFolder,
           ...(local.classList ?? {}),
           [local.class ?? ""]: !!local.class,
           [props.nodeClass ?? ""]: !!props.nodeClass,
@@ -431,6 +481,35 @@ export default function FileTree(props: {
 
   return (
     <div class={`flex flex-col gap-0.5 ${props.class ?? ""}`}>
+      <Show when={showCreateInput()}>
+        <div
+          class="w-full min-w-0 h-6 flex items-center gap-x-1.5 rounded-md px-1.5 py-0 bg-surface-base"
+          style={`padding-left: ${Math.max(0, 8 + level * 12)}px`}
+        >
+          <Show when={props.creatingItem?.type === "folder"} fallback={<div class="w-4 shrink-0" />}>
+            <Icon name="folder" class="text-icon-weak size-4" />
+          </Show>
+          <Show when={props.creatingItem?.type === "file"}>
+            <div class="w-4 shrink-0" />
+          </Show>
+          <input
+            ref={inputRef}
+            type="text"
+            value={inputValue()}
+            onInput={(e) => setInputValue(e.currentTarget.value)}
+            onKeyDown={handleCreateKeyDown}
+            onBlur={() => {
+              if (inputValue().trim()) {
+                handleCreateSubmit()
+              } else {
+                props.onCreateCancel?.()
+              }
+            }}
+            placeholder={props.creatingItem?.type === "folder" ? language.t("files.folderNamePlaceholder") : language.t("files.fileNamePlaceholder")}
+            class="flex-1 min-w-0 bg-transparent text-12-medium text-text-strong outline-none placeholder:text-text-weaker"
+          />
+        </div>
+      </Show>
       <For each={nodes()}>
         {(node) => {
           const expanded = () => file.tree.state(node.path)?.expanded ?? false
@@ -558,7 +637,10 @@ export default function FileTree(props: {
                   data-scope="filetree"
                   forceMount={false}
                   open={expanded()}
-                  onOpenChange={(open) => (open ? file.tree.expand(node.path) : file.tree.collapse(node.path))}
+                  onOpenChange={(open) => {
+                    props.onFolderSelect?.(node.path)
+                    open ? file.tree.expand(node.path) : file.tree.collapse(node.path)
+                  }}
                 >
                   <Menu>
                     <Collapsible.Trigger class="w-full">
@@ -590,6 +672,11 @@ export default function FileTree(props: {
                       draggable={props.draggable}
                       tooltip={props.tooltip}
                       onFileClick={props.onFileClick}
+                      selectedFolder={props.selectedFolder}
+                      onFolderSelect={props.onFolderSelect}
+                      creatingItem={props.creatingItem}
+                      onCreateSubmit={props.onCreateSubmit}
+                      onCreateCancel={props.onCreateCancel}
                       _filter={filter()}
                       _marks={marks()}
                       _deeps={deeps()}

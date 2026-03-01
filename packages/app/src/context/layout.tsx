@@ -157,6 +157,10 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           height: 280,
           opened: false,
         },
+        run: {
+          height: 280,
+          opened: false,
+        },
         review: {
           diffStyle: "split" as ReviewDiffStyle,
           panelOpened: true,
@@ -532,6 +536,22 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           setStore("terminal", "height", height)
         },
       },
+      run: {
+        height: createMemo(() => store.run.height),
+        opened: createMemo(() => store.run.opened),
+        open() {
+          setStore("run", "opened", true)
+        },
+        close() {
+          setStore("run", "opened", false)
+        },
+        toggle() {
+          setStore("run", "opened", (x) => !x)
+        },
+        resize(height: number) {
+          setStore("run", "height", height)
+        },
+      },
       review: {
         diffStyle: createMemo(() => store.review?.diffStyle ?? "split"),
         setDiffStyle(diffStyle: ReviewDiffStyle) {
@@ -651,6 +671,7 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         const key = createSessionKeyReader(sessionKey, ensureKey)
         const s = createMemo(() => store.sessionView[key()] ?? { scroll: {} })
         const terminalOpened = createMemo(() => store.terminal?.opened ?? false)
+        const runOpened = createMemo(() => store.run?.opened ?? false)
         const reviewPanelOpened = createMemo(() => store.review?.panelOpened ?? true)
 
         function setTerminalOpened(next: boolean) {
@@ -663,6 +684,18 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           const value = current.opened ?? false
           if (value === next) return
           setStore("terminal", "opened", next)
+        }
+
+        function setRunOpened(next: boolean) {
+          const current = store.run
+          if (!current) {
+            setStore("run", { height: 280, opened: next })
+            return
+          }
+
+          const value = current.opened ?? false
+          if (value === next) return
+          setStore("run", "opened", next)
         }
 
         function setReviewPanelOpened(next: boolean) {
@@ -694,6 +727,18 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
             },
             toggle() {
               setTerminalOpened(!terminalOpened())
+            },
+          },
+          run: {
+            opened: runOpened,
+            open() {
+              setRunOpened(true)
+            },
+            close() {
+              setRunOpened(false)
+            },
+            toggle() {
+              setRunOpened(!runOpened())
             },
           },
           reviewPanel: {

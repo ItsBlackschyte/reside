@@ -27,6 +27,9 @@ export interface SessionReviewTabProps {
     header?: string
     container?: string
   }
+  onAcceptDiff?: (file: string) => void
+  onRejectDiff?: (file: string) => void
+  acceptRejectEnabled?: boolean
 }
 
 export function StickyAddButton(props: { children: JSX.Element }) {
@@ -153,6 +156,9 @@ export function SessionReviewTab(props: SessionReviewTabProps) {
       comments={props.comments}
       focusedComment={props.focusedComment}
       onFocusedCommentChange={props.onFocusedCommentChange}
+      onAcceptDiff={props.onAcceptDiff}
+      onRejectDiff={props.onRejectDiff}
+      acceptRejectEnabled={props.acceptRejectEnabled}
     />
   )
 }

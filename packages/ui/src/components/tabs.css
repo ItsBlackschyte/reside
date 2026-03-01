@@ -7,7 +7,7 @@
   overflow: clip;
 
   [data-slot="tabs-list"] {
-    height: 48px;
+    height: 36px;
     width: 100%;
     position: relative;
     display: flex;
@@ -63,7 +63,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 14px 24px 14px 12px;
+      padding: 8px 12px 8px 8px;
       outline: none;
       min-width: 0;
       overflow: hidden;

@@ -58,6 +58,9 @@ export interface SessionReviewProps {
   diffs: (FileDiff & { preloaded?: PreloadMultiFileDiffResult<any> })[]
   onViewFile?: (file: string) => void
   readFile?: (path: string) => Promise<FileContent | undefined>
+  onAcceptDiff?: (file: string) => void
+  onRejectDiff?: (file: string) => void
+  acceptRejectEnabled?: boolean
 }
 
 const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "tif", "tiff", "heic"])
@@ -536,7 +539,31 @@ export const SessionReview = (props: SessionReviewProps) => {
                               </Show>
                             </div>
                           </div>
-                          <div data-slot="session-review-trigger-actions">
+                           <div data-slot="session-review-trigger-actions">
+                            <Show when={props.acceptRejectEnabled && props.onAcceptDiff && props.onRejectDiff}>
+                              <div data-slot="session-review-accept-reject">
+                                <button
+                                  data-slot="session-review-accept-button"
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    props.onAcceptDiff?.(diff.file)
+                                  }}
+                                >
+                                  <Icon name="check" size="small" />
+                                </button>
+                                <button
+                                  data-slot="session-review-reject-button"
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    props.onRejectDiff?.(diff.file)
+                                  }}
+                                >
+                                  <Icon name="close" size="small" />
+                                </button>
+                              </div>
+                            </Show>
                             <Switch>
                               <Match when={isAdded()}>
                                 <span data-slot="session-review-change" data-type="added">

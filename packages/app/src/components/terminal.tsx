@@ -13,12 +13,21 @@ import { disposeIfDisposable, getHoveredLinkText, setOptionIfSupported } from "@
 
 const TOGGLE_TERMINAL_ID = "terminal.toggle"
 const DEFAULT_TOGGLE_TERMINAL_KEYBIND = "ctrl+`"
+
 export interface TerminalProps extends ComponentProps<"div"> {
   pty: LocalPTY
   onSubmit?: () => void
   onCleanup?: (pty: LocalPTY) => void
   onConnect?: () => void
   onConnectError?: (error: unknown) => void
+  instance?: (inst: TerminalInstance) => void
+}
+
+export interface TerminalInstance {
+  search: (query: string, direction: "next" | "prev") => boolean
+  clearSearch: () => void
+  focus: () => void
+  clear: () => void
 }
 
 let shared: Promise<{ mod: typeof import("ghostty-web"); ghostty: Ghostty }> | undefined
@@ -75,6 +84,52 @@ export const Terminal = (props: TerminalProps) => {
   let disposed = false
   const cleanups: VoidFunction[] = []
   let tail = local.pty.tail ?? ""
+  let lastSearchQuery = ""
+  let lastSearchLine = 0
+
+  const search = (query: string, direction: "next" | "prev"): boolean => {
+    const t = term
+    if (!t || !query) return false
+
+    const buffer = t.buffer.active
+    const totalLines = buffer.length
+    const currentLine = direction === "next" ? lastSearchLine + 1 : lastSearchLine - 1
+
+    if (lastSearchQuery !== query) {
+      lastSearchLine = t.buffer.active.viewportY
+    }
+    lastSearchQuery = query
+
+    const searchLower = query.toLowerCase()
+    const startLine = direction === "next" ? currentLine : currentLine - 1
+    const endLine = direction === "next" ? totalLines : -1
+    const step = direction === "next" ? 1 : -1
+
+    for (let i = startLine; direction === "next" ? i < endLine : i > endLine; i += step) {
+      if (i < 0 || i >= totalLines) continue
+      const line = buffer.getLine(i)
+      if (!line) continue
+      const text = line.translateToString(true)
+      if (text.toLowerCase().includes(searchLower)) {
+        t.scrollToLine(i)
+        lastSearchLine = i
+        return true
+      }
+    }
+
+    return false
+  }
+
+  const clearSearch = () => {
+    lastSearchQuery = ""
+    lastSearchLine = 0
+  }
+
+  const clearTerminal = () => {
+    const t = term
+    if (!t) return
+    t.clear()
+  }
 
   const cleanup = () => {
     if (!cleanups.length) return

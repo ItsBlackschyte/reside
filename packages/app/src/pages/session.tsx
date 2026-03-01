@@ -7,6 +7,7 @@ import { selectionFromLines, useFile, type FileSelection, type SelectedLineRange
 import { createStore, produce } from "solid-js/store"
 import { SessionContextUsage } from "@/components/session-context-usage"
 import { IconButton } from "@opencode-ai/ui/icon-button"
+import { Icon } from "@opencode-ai/ui/icon"
 import { Button } from "@opencode-ai/ui/button"
 import { Tooltip, TooltipKeybind } from "@opencode-ai/ui/tooltip"
 import { Dialog } from "@opencode-ai/ui/dialog"
@@ -21,6 +22,7 @@ import { DragDropProvider, DragDropSensors, DragOverlay, SortableProvider, close
 import type { DragEvent } from "@thisbeyond/solid-dnd"
 import { useSync } from "@/context/sync"
 import { useTerminal, type LocalPTY } from "@/context/terminal"
+import { useTask } from "@/context/task"
 import { useLayout } from "@/context/layout"
 import { checksum, base64Encode } from "@opencode-ai/util/encode"
 import { findLast } from "@opencode-ai/util/array"
@@ -51,6 +53,7 @@ import {
   type SessionReviewTabProps,
 } from "@/pages/session/review-tab"
 import { TerminalPanel } from "@/pages/session/terminal-panel"
+import { RunPanel } from "@/pages/session/run-panel"
 import { terminalTabLabel } from "@/pages/session/terminal-label"
 import { MessageTimeline } from "@/pages/session/message-timeline"
 import { useSessionCommands } from "@/pages/session/use-session-commands"
@@ -92,6 +95,7 @@ export default function Page() {
   const file = useFile()
   const sync = useSync()
   const terminal = useTerminal()
+  const task = useTask()
   const dialog = useDialog()
   const codeComponent = useCodeComponent()
   const command = useCommand()
@@ -805,6 +809,88 @@ export default function Page() {
     })
   }
 
+  const acceptDiff = async (filePath: string) => {
+    const diff = reviewDiffs().find((d) => d.file === filePath)
+    if (!diff) {
+      showToast({
+        title: language.t("session.review.accept.error.title"),
+        description: language.t("session.review.accept.error.notFound"),
+      })
+      return
+    }
+
+    try {
+      if (diff.status === "deleted") {
+        await sdk.client.file.delete({
+          path: filePath,
+          recursive: false,
+        })
+      } else {
+        await sdk.client.file.write({
+          path: filePath,
+          content: diff.after,
+        })
+      }
+      showToast({
+        title: language.t("session.review.accept.success.title"),
+        description: filePath,
+      })
+    } catch (err) {
+      showToast({
+        title: language.t("session.review.accept.error.title"),
+        description: errorMessage(err),
+      })
+    }
+  }
+
+  const rejectDiff = async (filePath: string) => {
+    const diff = reviewDiffs().find((d) => d.file === filePath)
+    if (!diff) {
+      showToast({
+        title: language.t("session.review.reject.error.title"),
+        description: language.t("session.review.reject.error.notFound"),
+      })
+      return
+    }
+
+    try {
+      if (diff.status === "added") {
+        await sdk.client.file.delete({
+          path: filePath,
+          recursive: false,
+        })
+      } else {
+        await sdk.client.file.write({
+          path: filePath,
+          content: diff.before,
+        })
+      }
+      showToast({
+        title: language.t("session.review.reject.success.title"),
+        description: filePath,
+      })
+    } catch (err) {
+      showToast({
+        title: language.t("session.review.reject.error.title"),
+        description: errorMessage(err),
+      })
+    }
+  }
+
+  const acceptAllDiffs = async () => {
+    const allDiffs = reviewDiffs()
+    for (const diff of allDiffs) {
+      await acceptDiff(diff.file)
+    }
+  }
+
+  const rejectAllDiffs = async () => {
+    const allDiffs = reviewDiffs()
+    for (const diff of allDiffs) {
+      await rejectDiff(diff.file)
+    }
+  }
+
   const handleKeyDown = (event: KeyboardEvent) => {
     const activeElement = document.activeElement as HTMLElement | undefined
     if (activeElement) {
@@ -928,6 +1014,7 @@ export default function Page() {
     sdk,
     sync,
     terminal,
+    task,
     layout,
     params,
     navigate,
@@ -1001,6 +1088,9 @@ export default function Page() {
           onFocusedCommentChange={comments.setFocus}
           onViewFile={openReviewFile}
           classes={input.classes}
+          onAcceptDiff={acceptDiff}
+          onRejectDiff={rejectDiff}
+          acceptRejectEnabled={true}
         />
       </Match>
       <Match when={hasReview()}>
@@ -1022,6 +1112,9 @@ export default function Page() {
             onFocusedCommentChange={comments.setFocus}
             onViewFile={openReviewFile}
             classes={input.classes}
+            onAcceptDiff={acceptDiff}
+            onRejectDiff={rejectDiff}
+            acceptRejectEnabled={true}
           />
         </Show>
       </Match>
@@ -1036,6 +1129,18 @@ export default function Page() {
 
   const reviewPanel = () => (
     <div class="flex flex-col h-full overflow-hidden bg-background-stronger contain-strict">
+      <Show when={reviewDiffs().length > 0}>
+        <div class="flex items-center justify-end gap-2 px-4 py-2 border-b border-border-weak-base">
+          <Button variant="ghost" size="small" onClick={acceptAllDiffs}>
+            <Icon name="check" size="small" class="mr-1" />
+            {language.t("session.review.acceptAll")}
+          </Button>
+          <Button variant="ghost" size="small" onClick={rejectAllDiffs}>
+            <Icon name="close" size="small" class="mr-1" />
+            {language.t("session.review.rejectAll")}
+          </Button>
+        </div>
+      </Show>
       <div class="relative pt-2 flex-1 min-h-0 overflow-hidden">
         {reviewContent({
           diffStyle: layout.review.diffStyle(),
@@ -1689,63 +1794,80 @@ export default function Page() {
           </Show>
         </div>
 
-        <SessionSidePanel
-          open={desktopSidePanelOpen()}
-          reviewOpen={desktopReviewOpen()}
-          language={language}
-          layout={layout}
-          command={command}
-          dialog={dialog}
-          file={file}
-          comments={comments}
-          sync={sync}
-          hasReview={hasReview()}
-          reviewCount={reviewCount()}
-          reviewTab={reviewTab()}
-          contextOpen={contextOpen}
-          openedTabs={openedTabs}
-          activeTab={activeTab}
-          activeFileTab={activeFileTab}
-          tabs={tabs}
-          openTab={openTab}
-          showAllFiles={showAllFiles}
-          reviewPanel={reviewPanel}
-          messages={messages as () => unknown[]}
-          visibleUserMessages={visibleUserMessages as () => unknown[]}
-          view={view}
-          info={info as () => unknown}
-          handoffFiles={() => handoff.session.get(sessionKey())?.files}
-          codeComponent={codeComponent}
-          addCommentToContext={addCommentToContext}
-          activeDraggable={() => store.activeDraggable}
-          onDragStart={handleDragStart}
-          onDragEnd={handleDragEnd}
-          onDragOver={handleDragOver}
-          fileTreeTab={fileTreeTab}
-          setFileTreeTabValue={setFileTreeTabValue}
-          diffsReady={diffsReady()}
-          diffFiles={diffFiles()}
-          kinds={kinds()}
-          activeDiff={tree.activeDiff}
-          focusReviewDiff={focusReviewDiff}
-        />
+        {/* Right side container: Code Editor + File Tree + Terminal */}
+        <div
+          classList={{
+            "relative min-w-0 h-full flex flex-col border-l border-border-weak-base": true,
+            "flex-1": desktopReviewOpen(),
+          }}
+          style={{ width: desktopReviewOpen() ? undefined : `${layout.fileTree.width()}px` }}
+        >
+          <div class="relative min-w-0 flex-1 min-h-0 flex">
+            <SessionSidePanel
+              open={desktopSidePanelOpen()}
+              reviewOpen={desktopReviewOpen()}
+              language={language}
+              layout={layout}
+              command={command}
+              dialog={dialog}
+              file={file}
+              comments={comments}
+              sync={sync}
+              hasReview={hasReview()}
+              reviewCount={reviewCount()}
+              reviewTab={reviewTab()}
+              contextOpen={contextOpen}
+              openedTabs={openedTabs}
+              activeTab={activeTab}
+              activeFileTab={activeFileTab}
+              tabs={tabs}
+              openTab={openTab}
+              showAllFiles={showAllFiles}
+              reviewPanel={reviewPanel}
+              messages={messages as () => unknown[]}
+              visibleUserMessages={visibleUserMessages as () => unknown[]}
+              view={view}
+              info={info as () => unknown}
+              handoffFiles={() => handoff.session.get(sessionKey())?.files}
+              codeComponent={codeComponent}
+              addCommentToContext={addCommentToContext}
+              activeDraggable={() => store.activeDraggable}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
+              onDragOver={handleDragOver}
+              diffsReady={diffsReady()}
+              diffFiles={diffFiles()}
+              kinds={kinds()}
+              activeDiff={tree.activeDiff}
+              focusReviewDiff={focusReviewDiff}
+            />
+          </div>
+          <TerminalPanel
+            open={isDesktop() && view().terminal.opened()}
+            height={layout.terminal.height()}
+            resize={layout.terminal.resize}
+            close={view().terminal.close}
+            terminal={terminal}
+            language={language}
+            command={command}
+            handoff={() => handoff.terminal.get(params.dir!) ?? []}
+            activeTerminalDraggable={() => store.activeTerminalDraggable}
+            handleTerminalDragStart={handleTerminalDragStart}
+            handleTerminalDragOver={handleTerminalDragOver}
+            handleTerminalDragEnd={handleTerminalDragEnd}
+            onCloseTab={() => setUi("autoCreated", false)}
+          />
+          <RunPanel
+            open={isDesktop() && view().run.opened()}
+            height={layout.run.height()}
+            resize={layout.run.resize}
+            close={view().run.close}
+            task={task}
+            language={language}
+            command={command}
+          />
+        </div>
       </div>
-
-      <TerminalPanel
-        open={isDesktop() && view().terminal.opened()}
-        height={layout.terminal.height()}
-        resize={layout.terminal.resize}
-        close={view().terminal.close}
-        terminal={terminal}
-        language={language}
-        command={command}
-        handoff={() => handoff.terminal.get(params.dir!) ?? []}
-        activeTerminalDraggable={() => store.activeTerminalDraggable}
-        handleTerminalDragStart={handleTerminalDragStart}
-        handleTerminalDragOver={handleTerminalDragOver}
-        handleTerminalDragEnd={handleTerminalDragEnd}
-        onCloseTab={() => setUi("autoCreated", false)}
-      />
     </div>
   )
 }

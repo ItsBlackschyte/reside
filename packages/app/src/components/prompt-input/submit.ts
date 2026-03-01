@@ -24,6 +24,14 @@ type PendingPrompt = {
 
 const pending = new Map<string, PendingPrompt>()
 
+const toList = <T,>(value: T[] | ArrayLike<T> | null | undefined) => {
+  if (Array.isArray(value)) return value
+  if (value && typeof value === "object" && "length" in value) {
+    return Array.from(value as ArrayLike<T>)
+  }
+  return []
+}
+
 type PromptSubmitInput = {
   info: Accessor<{ id: string } | undefined>
   imageAttachments: Accessor<ImageAttachmentPart[]>
@@ -258,7 +266,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
     if (text.startsWith("/")) {
       const [cmdName, ...args] = text.split(" ")
       const commandName = cmdName.slice(1)
-      const customCommand = sync.data.command.find((c) => c.name === commandName)
+      const customCommand = toList(sync.data.command).find((c) => c.name === commandName)
       if (customCommand) {
         clearInput()
         client.session

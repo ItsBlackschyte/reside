@@ -1,0 +1,62 @@
+[
+  {
+    "id": "kb-save",
+    "command": "workbench.action.files.save",
+    "key": "CmdOrCtrl+S"
+  },
+  {
+    "id": "kb-undo",
+    "command": "undo",
+    "key": "CmdOrCtrl+Z"
+  },
+  {
+    "id": "kb-redo",
+    "command": "redo",
+    "key": "CmdOrCtrl+Shift+Z"
+  },
+  {
+    "id": "kb-find",
+    "command": "actions.find",
+    "key": "CmdOrCtrl+F"
+  },
+  {
+    "id": "kb-replace",
+    "command": "editor.action.startFindReplaceAction",
+    "key": "CmdOrCtrl+H"
+  },
+  {
+    "id": "kb-goto-line",
+    "command": "editor.action.gotoLine",
+    "key": "CmdOrCtrl+G"
+  },
+  {
+    "id": "kb-command-palette",
+    "command": "workbench.action.showCommands",
+    "key": "CmdOrCtrl+Shift+P"
+  },
+  {
+    "id": "kb-quick-open",
+    "command": "workbench.action.quickOpen",
+    "key": "CmdOrCtrl+P"
+  },
+  {
+    "id": "kb-toggle-sidebar",
+    "command": "workbench.action.toggleSidebarVisibility",
+    "key": "CmdOrCtrl+B"
+  },
+  {
+    "id": "kb-toggle-terminal",
+    "command": "workbench.action.terminal.toggleTerminal",
+    "key": "CmdOrCtrl+`"
+  },
+  {
+    "id": "kb-new-file",
+    "command": "workbench.action.files.newFile",
+    "key": "CmdOrCtrl+N"
+  },
+  {
+    "id": "kb-close-editor",
+    "command": "workbench.action.closeActiveEditor",
+    "key": "CmdOrCtrl+W"
+  }
+]

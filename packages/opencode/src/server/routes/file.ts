@@ -289,5 +289,35 @@ export const FileRoutes = lazy(() =>
         const content = await File.status()
         return c.json(content)
       },
+    )
+    .post(
+      "/file/apply-patch",
+      describeRoute({
+        summary: "Apply patch",
+        description: "Apply a unified diff patch to a file.",
+        operationId: "file.applyPatch",
+        responses: {
+          200: {
+            description: "Patch applied",
+            content: {
+              "application/json": {
+                schema: resolver(z.boolean()),
+              },
+            },
+          },
+        },
+      }),
+      validator(
+        "json",
+        z.object({
+          path: z.string(),
+          patch: z.string(),
+        }),
+      ),
+      async (c) => {
+        const input = c.req.valid("json")
+        await File.applyPatch(input.path, input.patch)
+        return c.json(true)
+      },
     ),
 )

@@ -17,6 +17,11 @@ import { GlobalSDKProvider } from "@/context/global-sdk"
 import { normalizeServerUrl, ServerProvider, useServer } from "@/context/server"
 import { SettingsProvider } from "@/context/settings"
 import { TerminalProvider } from "@/context/terminal"
+import { TaskProvider } from "@/context/task"
+import { LSPProvider } from "@/context/lsp"
+import { DebugProvider } from "@/context/debug"
+import { ExtensionProvider } from "@/context/extension"
+import { GitProvider } from "@/context/git"
 import { PromptProvider } from "@/context/prompt"
 import { FileProvider } from "@/context/file"
 import { CommentsProvider } from "@/context/comments"
@@ -145,19 +150,29 @@ export function AppInterface(props: { defaultUrl?: string; children?: JSX.Elemen
                 <Route
                   path="/session/:id?"
                   component={(p) => (
-                    <Show when={p.params.id ?? "new"}>
-                      <TerminalProvider>
-                        <FileProvider>
-                          <PromptProvider>
-                            <CommentsProvider>
-                              <Suspense fallback={<Loading />}>
-                                <Session />
-                              </Suspense>
-                            </CommentsProvider>
-                          </PromptProvider>
-                        </FileProvider>
-                      </TerminalProvider>
-                    </Show>
+                     <Show when={p.params.id ?? "new"}>
+                       <TerminalProvider>
+                          <TaskProvider>
+                            <GitProvider>
+                              <LSPProvider>
+                                <DebugProvider>
+                                  <ExtensionProvider>
+                                    <FileProvider>
+                                      <PromptProvider>
+                                        <CommentsProvider>
+                                          <Suspense fallback={<Loading />}>
+                                            <Session />
+                                          </Suspense>
+                                        </CommentsProvider>
+                                      </PromptProvider>
+                                    </FileProvider>
+                                  </ExtensionProvider>
+                                </DebugProvider>
+                              </LSPProvider>
+                            </GitProvider>
+                          </TaskProvider>
+                        </TerminalProvider>
+                     </Show>
                   )}
                 />
               </Route>

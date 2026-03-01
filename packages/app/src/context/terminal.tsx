@@ -14,6 +14,14 @@ export type LocalPTY = {
   buffer?: string
   scrollY?: number
   tail?: string
+  splitGroup?: string
+  splitDirection?: "horizontal" | "vertical"
+}
+
+export type TerminalSplit = {
+  id: string
+  direction: "horizontal" | "vertical"
+  terminals: string[]
 }
 
 const WORKSPACE_KEY = "__workspace__"
@@ -51,8 +59,10 @@ function createWorkspaceTerminalSession(sdk: ReturnType<typeof useSDK>, dir: str
     createStore<{
       active?: string
       all: LocalPTY[]
+      splits: TerminalSplit[]
     }>({
       all: [],
+      splits: [],
     }),
   )
 
@@ -214,6 +224,116 @@ function createWorkspaceTerminalSession(sdk: ReturnType<typeof useSDK>, dir: str
         }),
       )
     },
+    split(id: string, direction: "horizontal" | "vertical") {
+      const existingTitleNumbers = new Set(
+        store.all.flatMap((pty) => {
+          const direct = Number.isFinite(pty.titleNumber) && pty.titleNumber > 0 ? pty.titleNumber : undefined
+          if (direct !== undefined) return [direct]
+          const parsed = numberFromTitle(pty.title)
+          if (parsed === undefined) return []
+          return [parsed]
+        }),
+      )
+
+      const nextNumber =
+        Array.from({ length: existingTitleNumbers.size + 1 }, (_, index) => index + 1).find(
+          (number) => !existingTitleNumbers.has(number),
+        ) ?? 1
+
+      const existingPty = store.all.find((x) => x.id === id)
+      const existingGroup = existingPty?.splitGroup
+
+      sdk.client.pty
+        .create({ title: `Terminal ${nextNumber}` })
+        .then((pty) => {
+          const newId = pty.data?.id
+          if (!newId) return
+
+          const groupId = existingGroup ?? `split-${Date.now()}`
+          
+          const newTerminal: LocalPTY = {
+            id: newId,
+            title: pty.data?.title ?? "Terminal",
+            titleNumber: nextNumber,
+            splitGroup: groupId,
+            splitDirection: direction,
+          }
+
+          batch(() => {
+            if (!existingGroup && existingPty) {
+              setStore("all", (all) =>
+                all.map((x) =>
+                  x.id === id ? { ...x, splitGroup: groupId, splitDirection: direction } : x,
+                ),
+              )
+            }
+            setStore("all", (all) => [...all, newTerminal])
+            setStore("active", newId)
+
+            const existingSplit = store.splits.find((s) => s.id === groupId)
+            if (existingSplit) {
+              setStore(
+                "splits",
+                store.splits.findIndex((s) => s.id === groupId),
+                "terminals",
+                [...existingSplit.terminals, newId],
+              )
+            } else {
+              setStore("splits", (splits) => [
+                ...splits,
+                { id: groupId, direction, terminals: [id, newId] },
+              ])
+            }
+          })
+        })
+        .catch((e) => {
+          console.error("Failed to split terminal", e)
+        })
+    },
+    unsplit(id: string) {
+      const pty = store.all.find((x) => x.id === id)
+      if (!pty?.splitGroup) return
+
+      const group = store.splits.find((s) => s.id === pty.splitGroup)
+      if (!group) return
+
+      const remaining = group.terminals.filter((t) => t !== id)
+
+      batch(() => {
+        setStore(
+          "all",
+          store.all.findIndex((x) => x.id === id),
+          (existing) => ({
+            ...existing,
+            splitGroup: undefined,
+            splitDirection: undefined,
+          }),
+        )
+
+        if (remaining.length <= 1) {
+          setStore("splits", (splits) => splits.filter((s) => s.id !== group.id))
+          if (remaining[0]) {
+            setStore(
+              "all",
+              store.all.findIndex((x) => x.id === remaining[0]),
+              (existing) => ({
+                ...existing,
+                splitGroup: undefined,
+                splitDirection: undefined,
+              }),
+            )
+          }
+        } else {
+          setStore(
+            "splits",
+            store.splits.findIndex((s) => s.id === group.id),
+            "terminals",
+            remaining,
+          )
+        }
+      })
+    },
+    splits: createMemo(() => store.splits),
   }
 }
 
@@ -278,6 +398,9 @@ export const { use: useTerminal, provider: TerminalProvider } = createSimpleCont
       move: (id: string, to: number) => workspace().move(id, to),
       next: () => workspace().next(),
       previous: () => workspace().previous(),
+      split: (id: string, direction: "horizontal" | "vertical") => workspace().split(id, direction),
+      unsplit: (id: string) => workspace().unsplit(id),
+      splits: () => workspace().splits(),
     }
   },
 })

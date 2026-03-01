@@ -716,4 +716,95 @@ export namespace File {
     log.info("search", { query, kind, results: output.length })
     return output
   }
+
+  export async function applyPatch(filePath: string, patch: string): Promise<void> {
+    using _ = log.time("applyPatch", { file: filePath })
+    const full = path.join(Instance.directory, filePath)
+
+    if (!Instance.containsPath(full)) {
+      throw new Error(`Access denied: path escapes project directory`)
+    }
+
+    const bunFile = Bun.file(full)
+    const exists = await bunFile.exists()
+    
+    if (!exists) {
+      throw new Error(`File does not exist: ${filePath}`)
+    }
+
+    const originalContent = await bunFile.text()
+
+    const patchedContent = applyPatchToContent(originalContent, patch)
+    
+    await Bun.write(full, patchedContent)
+    await Bus.publish(File.Event.Edited, {
+      file: full,
+    })
+    await Bus.publish(FileWatcher.Event.Updated, {
+      file: full,
+      event: "change",
+    })
+    await LSP.touchFile(full, true)
+  }
+
+  function applyPatchToContent(original: string, patch: string): string {
+    const lines = original.split("\n")
+    const patchLines = patch.split("\n")
+    
+    let result: string[] = []
+    let i = 0
+    let j = 0
+    
+    while (j < patchLines.length) {
+      const line = patchLines[j]
+      
+      if (line.startsWith("@@")) {
+        const match = line.match(/@@ -(\d+),?(\d*) \+(\d+),?(\d*) @@/)
+        if (!match) {
+          j++
+          continue
+        }
+        
+        const oldStart = parseInt(match[1], 10)
+        const oldLines = match[2] ? parseInt(match[2], 10) : 1
+        const newStart = parseInt(match[3], 10)
+        
+        i = oldStart - 1
+        
+        j++
+        
+        while (j < patchLines.length && !patchLines[j].startsWith("@@")) {
+          const patchLine = patchLines[j]
+          
+          if (patchLine.startsWith("-")) {
+            i++
+          } else if (patchLine.startsWith("+")) {
+            const content = patchLine.slice(1)
+            const insertIndex = i < lines.length ? i : lines.length
+            lines.splice(insertIndex, 0, content)
+            result.push(content)
+            i++
+            j++
+          } else if (patchLine.startsWith(" ") || patchLine === "") {
+            if (i < lines.length) {
+              result.push(lines[i])
+            }
+            i++
+            j++
+          } else {
+            j++
+          }
+        }
+      } else {
+        j++
+      }
+    }
+    
+    while (i < lines.length) {
+      result.push(lines[i])
+      i++
+    }
+    
+    return result.join("\n")
+  }
 }

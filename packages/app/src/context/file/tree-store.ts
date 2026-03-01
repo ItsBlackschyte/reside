@@ -157,10 +157,19 @@ export function createFileTreeStore(options: TreeStoreOptions) {
     return out
   }
 
+  const collapseAll = () => {
+    const keys = Object.keys(tree.dir)
+    for (const key of keys) {
+      if (key === "") continue
+      setTree("dir", key, "expanded", false)
+    }
+  }
+
   return {
     listDir,
     expandDir,
     collapseDir,
+    collapseAll,
     dirState,
     children,
     node: (path: string) => tree.node[path],

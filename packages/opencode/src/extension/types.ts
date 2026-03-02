@@ -54,7 +54,7 @@ export const Theme = z.object({
   id: z.string(),
   name: z.string(),
   type: z.enum(["light", "dark"]),
-  colors: z.record(z.string()),
+  colors: z.record(z.string(), z.string()),
   tokenColors: z.array(z.object({
     scope: z.union([z.string(), z.array(z.string())]),
     settings: z.object({

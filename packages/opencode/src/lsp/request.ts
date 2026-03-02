@@ -1,5 +1,5 @@
 import path from "path"
-import type { Client } from "./client"
+import type { LSPClient } from "./client"
 
 export async function withFallback<T>(
   promise: Promise<T>,

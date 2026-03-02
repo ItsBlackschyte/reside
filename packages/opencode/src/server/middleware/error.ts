@@ -1,4 +1,4 @@
-import { Hono } from "hono"
+import { type ErrorHandler } from "hono"
 import { HTTPException } from "hono/http-exception"
 import { NamedError } from "@opencode-ai/util/error"
 import { Storage } from "@/storage/storage"
@@ -8,7 +8,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status"
 
 const log = Log.create({ service: "server:error" })
 
-export function errorMiddleware(): Hono["onError"] {
+export function errorMiddleware(): ErrorHandler {
   return (err, c) => {
     log.error("failed", {
       error: err,

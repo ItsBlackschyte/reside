@@ -1,8 +1,9 @@
 import { Log } from "@/util/log"
+import type { MiddlewareHandler } from "hono"
 
 const log = Log.create({ service: "server:request" })
 
-export function loggingMiddleware() {
+export function loggingMiddleware(): MiddlewareHandler {
   return async (c, next) => {
     const skipLogging = c.req.path === "/log"
     if (!skipLogging) {

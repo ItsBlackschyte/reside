@@ -52,7 +52,7 @@ export namespace Debug {
     program: z.string().optional(),
     args: z.array(z.string()).optional(),
     cwd: z.string().optional(),
-    env: z.record(z.string()).optional(),
+    env: z.record(z.string(), z.string()).optional(),
     stopOnEntry: z.boolean().optional(),
     console: z.enum(["internalConsole", "integratedTerminal", "externalTerminal"]).optional(),
     preLaunchTask: z.string().optional(),
@@ -97,16 +97,18 @@ export namespace Debug {
       
       this.process = spawn(this.adapterPath, [], {
         cwd,
-        env: { ...process.env, ...this.config.env },
+        env: { ...process.env, ...this.config.env } as NodeJS.ProcessEnv,
         stdio: ["pipe", "pipe", "pipe"],
       })
 
-      this.process.stdout?.on("data", (data) => {
+      if (!this.process) return
+
+      this.process.stdout?.on("data", (data: any) => {
         this.buffer += data.toString()
         this.processBuffer()
       })
 
-      this.process.stderr?.on("data", (data) => {
+      this.process.stderr?.on("data", (data: any) => {
         log.error("adapter stderr", { data: data.toString() })
       })
 

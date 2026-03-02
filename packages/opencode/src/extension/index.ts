@@ -7,10 +7,10 @@ import {
   Manifest as ManifestSchema, 
   Theme as ThemeSchema, 
   Keybinding as KeybindingSchema, 
-  Event, 
-  getExtensionsDir, 
-  getThemesDir, 
-  getKeybindingsPath 
+  Event as EventSchema, 
+  getExtensionsDir as getExtensionsDirFn, 
+  getThemesDir as getThemesDirFn, 
+  getKeybindingsPath as getKeybindingsPathFn 
 } from "./types"
 
 const log = Log.create({ service: "extension" })
@@ -25,11 +25,10 @@ export namespace Extension {
   export const Keybinding = KeybindingSchema
   export type Keybinding = z.infer<typeof KeybindingSchema>
   
-  export const Event = Event
-
-  export const getExtensionsDir = getExtensionsDir
-  export const getThemesDir = getThemesDir
-  export const getKeybindingsPath = getKeybindingsPath
+  export const Event = EventSchema
+  export const getExtensionsDir = getExtensionsDirFn
+  export const getThemesDir = getThemesDirFn
+  export const getKeybindingsPath = getKeybindingsPathFn
 
   export const list = Manager.list
   export const get = Manager.get

@@ -13,7 +13,7 @@ function ExtensionItem(props: {
   return (
     <div class="flex items-center gap-3 px-4 py-3 hover:bg-surface-interactive-weak border-b border-border-weak-base">
       <div class="size-10 rounded bg-surface-weak flex items-center justify-center text-text-weak">
-        <Icon name="puzzle" size="medium" />
+        <Icon name="mcp" size="medium" />
       </div>
       <div class="flex-1 min-w-0">
         <div class="text-13-medium text-text-strong truncate">{props.extension.name}</div>
@@ -29,7 +29,7 @@ function ExtensionItem(props: {
           when={props.extension.enabled}
           fallback={
             <Button variant="ghost" size="small" onClick={props.onEnable}>
-              <Icon name="play" size="small" />
+              <Icon name="arrow-right" size="small" />
             </Button>
           }
         >
@@ -75,7 +75,7 @@ function ThemeItem(props: {
         <Icon name="check" size="small" class="text-blue-400" />
       </Show>
       <Show when={!isDefault()}>
-        <Button variant="ghost" size="small" onClick={(e) => { e.stopPropagation(); props.onUninstall() }}>
+        <Button variant="ghost" size="small" onClick={(e: MouseEvent) => { e.stopPropagation(); props.onUninstall() }}>
           <Icon name="trash" size="small" />
         </Button>
       </Show>
@@ -103,7 +103,7 @@ function KeybindingItem(props: {
         <Icon name="edit" size="small" />
       </Button>
       <Button variant="ghost" size="small" onClick={props.onReset}>
-        <Icon name="undo" size="small" />
+        <Icon name="arrow-left" size="small" />
       </Button>
     </div>
   )

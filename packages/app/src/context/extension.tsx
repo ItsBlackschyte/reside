@@ -1,11 +1,9 @@
 import { createSimpleContext } from "@opencode-ai/ui/context"
 import { createResource, createSignal, batch } from "solid-js"
 import { useSDK } from "./sdk"
-import type { Extension } from "@opencode-ai/sdk/v2/types.gen"
+import type { ExtensionManifest, ExtensionTheme, ExtensionKeybinding } from "@opencode-ai/sdk/v2"
 
-export type ExtensionManifest = Extension.Manifest
-export type ExtensionTheme = Extension.Theme
-export type ExtensionKeybinding = Extension.Keybinding
+export type { ExtensionManifest, ExtensionTheme, ExtensionKeybinding }
 
 export const { use: useExtension, provider: ExtensionProvider } = createSimpleContext({
   name: "Extension",

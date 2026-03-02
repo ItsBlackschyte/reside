@@ -9,8 +9,8 @@ const state = { ready: false }
 
 type LSPClients = {
   hover: (file: string, line: number, character: number) => Promise<{ contents: unknown } | null>
-  definition: (file: string, line: number, character: number) => Promise<{ uri: string; range: { start: { line: number; character: number } }[] }>
-  references: (file: string, line: number, character: number) => Promise<{ uri: string; range: { start: { line: number; character: number } }[] }>
+  definition: (file: string, line: number, character: number) => Promise<{ uri: string; range: { start: { line: number; character: number }, end: { line: number; character: number } } }[]>
+  references: (file: string, line: number, character: number) => Promise<{ uri: string; range: { start: { line: number; character: number }, end: { line: number; character: number } } }[]>
   completion: (file: string, line: number, character: number) => Promise<{ label: string; kind?: number; detail?: string; insertText?: string }[]>
 }
 

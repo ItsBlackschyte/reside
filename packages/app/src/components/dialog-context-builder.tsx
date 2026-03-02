@@ -49,7 +49,7 @@ export function DialogContextBuilder(props: {
   }
 
   const deselectAll = () => {
-    setSelected(new Set())
+    setSelected(new Set<string>())
   }
 
   const handleAdd = () => {

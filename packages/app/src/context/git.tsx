@@ -1,7 +1,7 @@
 import { createSimpleContext } from "@opencode-ai/ui/context"
 import { createMemo, createResource, createSignal } from "solid-js"
 import { useSDK } from "./sdk"
-import type { GitStatusFile, GitBranch, GitLogEntry } from "@opencode-ai/sdk/v2/types.gen"
+import type { GitStatusFile, GitBranch, GitLogEntry } from "@opencode-ai/sdk/v2"
 
 export type { GitStatusFile, GitBranch, GitLogEntry }
 

@@ -1,0 +1,59 @@
+$ tsgo -b
+src/components/dialog-context-builder.tsx(52,17): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Argument of type 'Set<unknown>' is not assignable to parameter of type 'Set<string> | ((prev: Set<string>) => Set<string>)'.
+      Type 'Set<unknown>' is not assignable to type 'Set<string>'.
+        Type 'unknown' is not assignable to type 'string'.
+src/components/editor/index.tsx(109,7): error TS2322: Type '(file: string, line: number, character: number) => Promise<Location[]>' is not assignable to type '(file: string, line: number, character: number) => Promise<{ uri: string; range: { start: { line: number; character: number; }; }[]; }>'.
+  Type 'Promise<Location[]>' is not assignable to type 'Promise<{ uri: string; range: { start: { line: number; character: number; }; }[]; }>'.
+    Type 'Location[]' is missing the following properties from type '{ uri: string; range: { start: { line: number; character: number; }; }[]; }': uri, range
+src/components/editor/index.tsx(110,7): error TS2322: Type '(file: string, line: number, character: number) => Promise<Location[]>' is not assignable to type '(file: string, line: number, character: number) => Promise<{ uri: string; range: { start: { line: number; character: number; }; }[]; }>'.
+  Type 'Promise<Location[]>' is not assignable to type 'Promise<{ uri: string; range: { start: { line: number; character: number; }; }[]; }>'.
+    Type 'Location[]' is missing the following properties from type '{ uri: string; range: { start: { line: number; character: number; }; }[]; }': uri, range
+src/components/extension-panel.tsx(16,15): error TS2322: Type '"puzzle"' is not assignable to type '"align-right" | "archive" | "arrow-down-to-line" | "arrow-left" | "arrow-right" | "arrow-up" | "brain" | "branch" | "bubble-5" | "bullet-list" | "check" | "check-small" | "checklist" | ... 62 more ... | "window-cursor"'.
+src/components/extension-panel.tsx(32,21): error TS2322: Type '"play"' is not assignable to type '"align-right" | "archive" | "arrow-down-to-line" | "arrow-left" | "arrow-right" | "arrow-up" | "brain" | "branch" | "bubble-5" | "bullet-list" | "check" | "check-small" | "checklist" | ... 62 more ... | "window-cursor"'.
+src/components/extension-panel.tsx(78,56): error TS7006: Parameter 'e' implicitly has an 'any' type.
+src/components/extension-panel.tsx(106,15): error TS2322: Type '"undo"' is not assignable to type '"align-right" | "archive" | "arrow-down-to-line" | "arrow-left" | "arrow-right" | "arrow-up" | "brain" | "branch" | "bubble-5" | "bullet-list" | "check" | "check-small" | "checklist" | ... 62 more ... | "window-cursor"'.
+src/components/file-tree.tsx(517,71): error TS2349: This expression is not callable.
+  Type 'Window' has no call signatures.
+src/components/file-tree.tsx(540,71): error TS2349: This expression is not callable.
+  Type 'Window' has no call signatures.
+src/context/debug.tsx(4,28): error TS2307: Cannot find module '@opencode-ai/sdk/v2/types.gen' or its corresponding type declarations.
+src/context/extension.tsx(4,32): error TS2307: Cannot find module '@opencode-ai/sdk/v2/types.gen' or its corresponding type declarations.
+src/context/git.tsx(4,60): error TS2307: Cannot find module '@opencode-ai/sdk/v2/types.gen' or its corresponding type declarations.
+src/pages/session/file-tabs.tsx(517,18): error TS7006: Parameter 'event' implicitly has an 'any' type.
+src/util/dialog.tsx(35,19): error TS2339: Property 'Overlay' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(36,21): error TS2339: Property 'Content' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(37,23): error TS2339: Property 'Header' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(38,25): error TS2339: Property 'Title' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(38,55): error TS2339: Property 'Title' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(39,24): error TS2339: Property 'Header' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(40,23): error TS2339: Property 'Body' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(45,31): error TS7006: Parameter 'e' implicitly has an 'any' type.
+src/util/dialog.tsx(51,24): error TS2339: Property 'Body' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(52,23): error TS2339: Property 'Footer' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(57,50): error TS2345: Argument of type '"common.confirm"' is not assignable to parameter of type '"app.name.desktop" | "command.agent.cycle" | "command.agent.cycle.description" | "command.agent.cycle.reverse" | "command.agent.cycle.reverse.description" | "command.category.agent" | ... 887 more ... | "workspace.type.sandbox"'.
+src/util/dialog.tsx(59,24): error TS2339: Property 'Footer' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(60,22): error TS2339: Property 'Content' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(61,20): error TS2339: Property 'Overlay' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(93,19): error TS2339: Property 'Overlay' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(94,21): error TS2339: Property 'Content' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(95,23): error TS2339: Property 'Header' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(96,25): error TS2339: Property 'Title' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(96,55): error TS2339: Property 'Title' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(97,24): error TS2339: Property 'Header' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(99,25): error TS2339: Property 'Body' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(101,26): error TS2339: Property 'Body' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(103,23): error TS2339: Property 'Footer' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(108,19): error TS2322: Type '"default" | "destructive"' is not assignable to type '"ghost" | "primary" | "secondary" | undefined'.
+  Type '"default"' is not assignable to type '"ghost" | "primary" | "secondary" | undefined'.
+src/util/dialog.tsx(111,50): error TS2345: Argument of type '"common.confirm"' is not assignable to parameter of type '"app.name.desktop" | "command.agent.cycle" | "command.agent.cycle.description" | "command.agent.cycle.reverse" | "command.agent.cycle.reverse.description" | "command.category.agent" | ... 887 more ... | "workspace.type.sandbox"'.
+src/util/dialog.tsx(113,24): error TS2339: Property 'Footer' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(114,22): error TS2339: Property 'Content' does not exist on type '(props: DialogProps) => Element'.
+src/util/dialog.tsx(115,20): error TS2339: Property 'Overlay' does not exist on type '(props: DialogProps) => Element'.
+src/util/toast.ts(16,20): error TS2339: Property 'show' does not exist on type '{ ready: Accessor<boolean>; session: { all(session: string): Notification[]; unseen(session: string): Notification[]; unseenCount(session: string): number; unseenHasError(session: string): boolean; markViewed(session: string): void; }; project: { ...; }; }'.
+src/util/toast.ts(23,20): error TS2339: Property 'show' does not exist on type '{ ready: Accessor<boolean>; session: { all(session: string): Notification[]; unseen(session: string): Notification[]; unseenCount(session: string): number; unseenHasError(session: string): boolean; markViewed(session: string): void; }; project: { ...; }; }'.
+src/util/toast.ts(30,20): error TS2339: Property 'show' does not exist on type '{ ready: Accessor<boolean>; session: { all(session: string): Notification[]; unseen(session: string): Notification[]; unseenCount(session: string): number; unseenHasError(session: string): boolean; markViewed(session: string): void; }; project: { ...; }; }'.
+src/util/toast.ts(37,20): error TS2339: Property 'show' does not exist on type '{ ready: Accessor<boolean>; session: { all(session: string): Notification[]; unseen(session: string): Notification[]; unseenCount(session: string): number; unseenHasError(session: string): boolean; markViewed(session: string): void; }; project: { ...; }; }'.
+src/util/toast.ts(44,20): error TS2339: Property 'show' does not exist on type '{ ready: Accessor<boolean>; session: { all(session: string): Notification[]; unseen(session: string): Notification[]; unseenCount(session: string): number; unseenHasError(session: string): boolean; markViewed(session: string): void; }; project: { ...; }; }'.
+error: script "typecheck" exited with code 1

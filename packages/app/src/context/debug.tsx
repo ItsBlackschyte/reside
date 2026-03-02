@@ -1,12 +1,9 @@
 import { createSimpleContext } from "@opencode-ai/ui/context"
 import { createMemo, createResource, createSignal, batch } from "solid-js"
 import { useSDK } from "./sdk"
-import type { Debug } from "@opencode-ai/sdk/v2/types.gen"
+import type { DebugBreakpoint, DebugStackFrame, DebugVariable, DebugConfiguration } from "@opencode-ai/sdk/v2"
 
-export type DebugBreakpoint = Debug.Breakpoint
-export type DebugStackFrame = Debug.StackFrame
-export type DebugVariable = Debug.Variable
-export type DebugConfiguration = Debug.Configuration
+export type { DebugBreakpoint, DebugStackFrame, DebugVariable, DebugConfiguration }
 
 export const { use: useDebug, provider: DebugProvider } = createSimpleContext({
   name: "Debug",

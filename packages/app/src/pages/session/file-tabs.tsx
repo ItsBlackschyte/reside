@@ -514,7 +514,7 @@ export function FileTabContent(props: {
         scroll = el
         restoreScroll()
       }}
-      onScroll={(event) => {
+      onScroll={(event: Event & { currentTarget: HTMLDivElement }) => {
         if (editable()) return
         handleScroll(event)
       }}

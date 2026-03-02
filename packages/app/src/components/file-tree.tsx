@@ -201,6 +201,12 @@ export default function FileTree(props: {
     return `${dir}/${name}`
   }
 
+  const getParent = (path: string) => {
+    const idx = path.lastIndexOf("/")
+    if (idx === -1) return ""
+    return path.slice(0, idx)
+  }
+
   const showInput = (input: {
     title: string
     placeholder?: string
@@ -277,12 +283,6 @@ export default function FileTree(props: {
     const current = filter()
     if (!current) return nodes
 
-    const parent = (path: string) => {
-      const idx = path.lastIndexOf("/")
-      if (idx === -1) return ""
-      return path.slice(0, idx)
-    }
-
     const leaf = (path: string) => {
       const idx = path.lastIndexOf("/")
       return idx === -1 ? path : path.slice(idx + 1)
@@ -296,7 +296,7 @@ export default function FileTree(props: {
     const seen = new Set(out.map((node) => node.path))
 
     for (const dir of current.dirs) {
-      if (parent(dir) !== props.path) continue
+      if (getParent(dir) !== props.path) continue
       if (seen.has(dir)) continue
       out.push({
         name: leaf(dir),
@@ -309,7 +309,7 @@ export default function FileTree(props: {
     }
 
     for (const item of current.files) {
-      if (parent(item) !== props.path) continue
+      if (getParent(item) !== props.path) continue
       if (seen.has(item)) continue
       out.push({
         name: leaf(item),
@@ -514,7 +514,7 @@ export default function FileTree(props: {
         {(node) => {
           const expanded = () => file.tree.state(node.path)?.expanded ?? false
           const deep = () => deeps().get(node.path) ?? -1
-          const base = () => (node.type === "directory" ? node.path : parent(node.path))
+          const base = () => (node.type === "directory" ? node.path : getParent(node.path))
           const openCreateFile = () => {
             showInput({
               title: language.t("fileTree.dialog.newFile.title"),
@@ -537,7 +537,7 @@ export default function FileTree(props: {
               placeholder: node.name,
               value: node.name,
               confirm: language.t("fileTree.dialog.rename.confirm"),
-              onSubmit: (name) => file.renamePath(node.path, joinPath(parent(node.path), name)),
+              onSubmit: (name) => file.renamePath(node.path, joinPath(getParent(node.path), name)),
             })
           }
           const openDelete = () => {
